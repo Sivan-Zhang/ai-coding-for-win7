@@ -1,0 +1,5 @@
+;!@Install@!UTF-8!
+Title="AI Coding for Win7"
+Progress="no"
+RunProgram="ai-coding-for-win7.exe"
+;!@InstallEnd@!

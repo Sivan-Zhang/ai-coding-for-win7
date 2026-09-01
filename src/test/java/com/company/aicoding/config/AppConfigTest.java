@@ -1,0 +1,129 @@
+package com.company.aicoding.config;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Properties;
+
+import static org.junit.Assert.assertEquals;
+
+public class AppConfigTest {
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test
+    public void savesAndLoadsConfiguration() throws Exception {
+        File file = temporaryFolder.newFile("config.properties");
+        AppConfig original = new AppConfig("http://server:8000/v1/", "secret", "Qwen3-32B",
+                90, 0.3d, 4096, true, 1234L, 5678L);
+
+        original.save(file);
+        AppConfig loaded = AppConfig.load(file);
+
+        assertEquals("http://server:8000/v1", loaded.getApiBaseUrl());
+        assertEquals("secret", loaded.getApiKey());
+        assertEquals("Qwen3-32B", loaded.getModel());
+        assertEquals(90, loaded.getTimeoutSeconds());
+        assertEquals(0.3d, loaded.getTemperature(), 0.0001d);
+        assertEquals(4096, loaded.getMaxTokens());
+        assertEquals(true, loaded.isDisableQwenThinking());
+        assertEquals(1234L, loaded.getMaxFileBytes());
+        assertEquals(5678L, loaded.getMaxTotalBytes());
+    }
+
+    @Test
+    public void savesAndLoadsReadOnlyDatabaseConfiguration() throws Exception {
+        File file = temporaryFolder.newFile("database-config.properties");
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L,
+                true, "com.mysql.cj.jdbc.Driver", "C:/drivers/mysql.jar",
+                "jdbc:mysql://db:3306/hr", "reader", "password", "hr", 100, 15);
+
+        original.save(file);
+        AppConfig loaded = AppConfig.load(file);
+
+        assertEquals(true, loaded.isDatabaseEnabled());
+        assertEquals("com.mysql.cj.jdbc.Driver", loaded.getDatabaseDriverClass());
+        assertEquals("C:/drivers/mysql.jar", loaded.getDatabaseDriverJar());
+        assertEquals("jdbc:mysql://db:3306/hr", loaded.getDatabaseJdbcUrl());
+        assertEquals("reader", loaded.getDatabaseUsername());
+        assertEquals("password", loaded.getDatabasePassword());
+        assertEquals("hr", loaded.getDatabaseSchema());
+        assertEquals(100, loaded.getDatabaseMaxRows());
+        assertEquals(15, loaded.getDatabaseQueryTimeoutSeconds());
+    }
+
+    @Test
+    public void fallsBackToSafeOutputTokenLimitForClearlyInvalidValue() {
+        AppConfig config = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 819200, true, 1000L, 2000L);
+
+        assertEquals(8192, config.getMaxTokens());
+    }
+
+    @Test
+    public void savesAndLoadsCodingConventionDocumentPath() throws Exception {
+        File file = temporaryFolder.newFile("convention-config.properties");
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L,
+                false, "", "", "", "", "", "", 200, 30,
+                6, 30000, "C:/standards/naming-rules.docx");
+
+        original.save(file);
+        AppConfig loaded = AppConfig.load(file);
+
+        assertEquals("C:/standards/naming-rules.docx", loaded.getCodingConventionDocumentPath());
+    }
+
+    @Test
+    public void savesAndLoadsManualUiScale() throws Exception {
+        File file = temporaryFolder.newFile("ui-scale-config.properties");
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L,
+                false, "", "", "", "", "", "", 200, 30,
+                6, 30000, "", 150);
+
+        original.save(file);
+        assertEquals(150, AppConfig.load(file).getUiScalePercent());
+    }
+
+    @Test
+    public void savesAndLoadsExplicitDatabaseType() throws Exception {
+        File file = temporaryFolder.newFile("database-type.properties");
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L,
+                true, "oracle.jdbc.OracleDriver", "C:/drivers/ojdbc6.jar",
+                "jdbc:oracle:thin:@10.0.0.8:1521:ORCL", "reader", "", "", 200, 30,
+                6, 30000, "", 100, "ORACLE_11G");
+
+        original.save(file);
+        assertEquals("ORACLE_11G", AppConfig.load(file).getDatabaseType());
+    }
+
+    @Test
+    public void migratesLegacyDemoDatabaseCredentials() throws Exception {
+        File file = temporaryFolder.newFile("legacy-demo.properties");
+        Properties properties = new Properties();
+        properties.setProperty("db.driverClass", "org.h2.Driver");
+        properties.setProperty("db.jdbcUrl",
+                "jdbc:h2:file:./demo-database/leave-db;MODE=MySQL;DATABASE_TO_LOWER=TRUE");
+        properties.setProperty("db.username", "readonly_user");
+        properties.setProperty("db.password", "old-password");
+        FileOutputStream output = new FileOutputStream(file);
+        try {
+            properties.store(output, "test");
+        } finally {
+            output.close();
+        }
+
+        AppConfig loaded = AppConfig.load(file);
+        assertEquals("jdbc:h2:file:./demo-database/ai-coding-for-win7-demo-v1;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+                loaded.getDatabaseJdbcUrl());
+        assertEquals("sa", loaded.getDatabaseUsername());
+        assertEquals("", loaded.getDatabasePassword());
+        assertEquals("PUBLIC", loaded.getDatabaseSchema());
+    }
+}

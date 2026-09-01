@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch4jConfig>
+  <dontWrapJar>false</dontWrapJar>
+  <headerType>gui</headerType>
+  <jar>ai-coding-for-win7-1.1.3.jar</jar>
+  <outfile>ai-coding-for-win7.exe</outfile>
+  <errTitle>AI Coding for Win7</errTitle>
+  <cmdLine></cmdLine>
+  <chdir>.</chdir>
+  <priority>normal</priority>
+  <downloadUrl>https://bell-sw.com/pages/downloads/#jdk-8-lts</downloadUrl>
+  <supportUrl></supportUrl>
+  <stayAlive>false</stayAlive>
+  <restartOnCrash>false</restartOnCrash>
+  <manifest></manifest>
+  <icon></icon>
+  <jre>
+    <path>jre8</path>
+    <requiresJdk>false</requiresJdk>
+    <requires64Bit>true</requires64Bit>
+    <minVersion>1.8.0</minVersion>
+    <maxVersion>1.8.999</maxVersion>
+  </jre>
+  <versionInfo>
+    <fileVersion>1.1.3.0</fileVersion>
+    <txtFileVersion>1.1.3</txtFileVersion>
+    <fileDescription>AI Coding for Win7</fileDescription>
+    <copyright>Copyright holder to be determined</copyright>
+    <productVersion>1.1.3.0</productVersion>
+    <txtProductVersion>1.1.3</txtProductVersion>
+    <productName>AI Coding for Win7</productName>
+    <internalName>ai-coding-for-win7</internalName>
+    <originalFilename>ai-coding-for-win7.exe</originalFilename>
+  </versionInfo>
+</launch4jConfig>
