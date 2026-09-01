@@ -8,7 +8,7 @@ if not exist "%JAR_PATH%" set "JAR_PATH=%APP_JAR%"
 
 if not exist "%JAR_PATH%" (
   echo Cannot find %APP_JAR%.
-  echo Run mvn clean package first, or use package-dist.bat to assemble dist.
+  echo Run mvn clean package first.
   pause
   exit /b 1
 )
