@@ -14,6 +14,16 @@ drivers/
 *.jar
 packaging/softwarelogo.ico
 packaging/7zip/
+packaging/SingleExeLauncher.cs
+packaging/build-single-exe.ps1
+packaging/launch4j.xml
+packaging/package-release.ps1
+packaging/verify-release.ps1
+packaging/win7-sfx-config.txt
+ACCEPTANCE.md
+launch-hidden.vbs
+package-release.bat
+verify-release.bat
 *.log
 *.zip
 *.sha256
