@@ -190,6 +190,45 @@ public class OpenAiCompatibleClientTest {
     }
 
     @Test
+    public void boundsCompleteRequestWhenSeveralLargeFilesAreSelected() throws Exception {
+        final AtomicReference<String> requestBody = new AtomicReference<String>();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", new HttpHandler() {
+            @Override
+            public void handle(HttpExchange exchange) throws IOException {
+                requestBody.set(read(exchange.getRequestBody()));
+                String response = "{\"choices\":[{\"message\":{\"content\":\"{\\\"summary\\\":\\\"ok\\\",\\\"changes\\\":[]}\"}}]}";
+                byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+                exchange.sendResponseHeaders(200, bytes.length);
+                OutputStream outputStream = exchange.getResponseBody();
+                try {
+                    outputStream.write(bytes);
+                } finally {
+                    outputStream.close();
+                }
+            }
+        });
+        server.start();
+
+        StringBuilder large = new StringBuilder();
+        for (int i = 0; i < 60000; i++) {
+            large.append((char) ('a' + (i % 26)));
+        }
+        int port = server.getAddress().getPort();
+        AppConfig config = new AppConfig("http://127.0.0.1:" + port + "/v1", "", "Qwen3-32B",
+                30, 0.2d, 4096, true, 200000L, 800000L,
+                false, "", "", "", "", "", "", 200, 30, 6, 10000);
+        new OpenAiCompatibleClient(config).generateChanges("只改一个小功能", Arrays.asList(
+                new SelectedFile(new File("One.java"), "One.java", large.toString()),
+                new SelectedFile(new File("Two.java"), "Two.java", large.toString()),
+                new SelectedFile(new File("Three.java"), "Three.java", large.toString())));
+
+        assertTrue(requestBody.get().length() < 60000);
+        assertTrue(requestBody.get().contains("上下文摘录已压缩"));
+    }
+
+    @Test
     public void includesConfiguredWordNamingConventionsBeforeGeneratingChanges() throws Exception {
         final AtomicReference<String> requestBody = new AtomicReference<String>();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -504,7 +543,7 @@ public class OpenAiCompatibleClientTest {
     }
 
     @Test
-    public void keepsImageAttachmentsTextOnlyForNonVisionChatModels() throws Exception {
+    public void sendsImagePartsWithoutModelNameHeuristics() throws Exception {
         final AtomicReference<String> requestBody = new AtomicReference<String>();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", new HttpHandler() {
@@ -538,8 +577,8 @@ public class OpenAiCompatibleClientTest {
                 "");
 
         assertEquals("只能看到元信息。", answer);
-        assertFalse(requestBody.get().contains("\"type\":\"image_url\""));
-        assertFalse(requestBody.get().contains("data:image/png;base64,"));
+        assertTrue(requestBody.get().contains("\"type\":\"image_url\""));
+        assertTrue(requestBody.get().contains("data:image/png;base64,AQIDBA=="));
     }
 
     @Test
@@ -851,7 +890,8 @@ public class OpenAiCompatibleClientTest {
         assertTrue(requestBody.get().contains("createFiles"));
         assertTrue(requestBody.get().contains("runCommand"));
         assertTrue(requestBody.get().contains("startCommand"));
-        assertTrue(requestBody.get().contains("writeCommandInput"));
+        assertTrue(requestBody.get().contains("外部终端"));
+        assertFalse(requestBody.get().contains("writeCommandInput"));
         assertTrue(requestBody.get().contains("tree output"));
     }
 

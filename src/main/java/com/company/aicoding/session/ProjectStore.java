@@ -2,6 +2,7 @@ package com.company.aicoding.session;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.company.aicoding.database.DatabaseSessionState;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,7 +21,7 @@ public class ProjectStore {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public ProjectStore() {
-        this(new File(System.getProperty("user.home"), ".ai-coding-for-win7"));
+        this(new File(System.getProperty("user.home"), ".ai-coding-client"));
     }
 
     public ProjectStore(File baseDir) {
@@ -222,6 +223,25 @@ public class ProjectStore {
                 (summary == null ? "" : summary).getBytes(StandardCharsets.UTF_8));
     }
 
+    public DatabaseSessionState loadDatabaseSessionState(String projectId, String conversationId) {
+        File file = databaseSessionStateFile(projectId, conversationId);
+        if (!file.isFile()) {
+            return new DatabaseSessionState();
+        }
+        try {
+            return objectMapper.readValue(file, DatabaseSessionState.class);
+        } catch (Exception ignored) {
+            return new DatabaseSessionState();
+        }
+    }
+
+    public void saveDatabaseSessionState(String projectId, String conversationId, DatabaseSessionState state)
+            throws IOException {
+        ensureConversationDir(projectId, conversationId);
+        objectMapper.writerWithDefaultPrettyPrinter().writeValue(databaseSessionStateFile(projectId, conversationId),
+                state == null ? new DatabaseSessionState() : state);
+    }
+
     public void appendMessage(String projectId, ConversationMessage message) throws IOException {
         ConversationRecord conversation = requiredDefaultConversation(projectId);
         List<ConversationMessage> messages = loadConversation(projectId, conversation.getId());
@@ -388,6 +408,10 @@ public class ProjectStore {
 
     private File conversationSummaryFile(String projectId, String conversationId) {
         return new File(conversationDir(projectId, conversationId), "summary.txt");
+    }
+
+    private File databaseSessionStateFile(String projectId, String conversationId) {
+        return new File(conversationDir(projectId, conversationId), "database-session-state.json");
     }
 
     private File conversationDir(String projectId, String conversationId) {

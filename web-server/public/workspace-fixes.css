@@ -1,0 +1,31 @@
+.markdown-body{white-space:normal;line-height:1.8}.markdown-body p{margin:0 0 9px}.markdown-body h1,.markdown-body h2,.markdown-body h3,.markdown-body h4{margin:18px 0 8px;font-size:17px;letter-spacing:0}.markdown-body h1{font-size:22px}.markdown-body h2{font-size:19px}.markdown-body ul,.markdown-body ol{padding-left:25px;margin:8px 0 12px}.markdown-body li{margin:4px 0}.markdown-body code{background:#eef2f7;color:#52627c;border-radius:4px;padding:2px 5px;font:12px Consolas,monospace}.markdown-body blockquote{border-left:3px solid #9cb4de;margin:12px 0;padding:5px 15px;color:#687990;background:#f7f9fc}.markdown-body a{color:var(--blue)}.markdown-table{overflow:auto;margin:12px 0}.markdown-table table{border-collapse:collapse;min-width:50%;font-size:12px}.markdown-table th,.markdown-table td{border:1px solid var(--line);padding:8px 12px;min-width:80px}.markdown-table th{background:#f3f6fc}.markdown-body hr{border:0;border-top:1px solid var(--line);margin:16px 0}.composer{position:relative;flex-shrink:0;padding-top:18px}.composer textarea{resize:none;max-height:none;min-height:55px;height:80px}.composer-resize{position:absolute;top:0;left:0;width:100%;height:17px;cursor:ns-resize;text-align:center;line-height:12px;color:#aab6c7;touch-action:none}.composer-resize:hover,.composer-resize:focus-visible{background:#edf3ff;color:var(--blue);border-radius:12px 12px 0 0}.database-mode .conversation-controls{display:flex!important}.database-mode #runs-open,.database-mode #undo-project{display:none}.database-preview{height:clamp(120px,23vh,220px);min-height:0;max-height:28%;}.database-preview.collapsed{height:39px;max-height:39px}.database-preview.collapsed .db-grid,.database-preview.collapsed .db-preview-foot{display:none}.chat-messages{min-height:90px}.conversation-controls{flex-shrink:0;flex-wrap:wrap}.conversation-heading{min-height:54px;padding:10px 18px;flex-shrink:0}.conversation-note{flex-shrink:0}.db-preview-head,.db-preview-foot{flex-shrink:0}.db-preview-head{flex-wrap:wrap}.database-panel .panel-heading .primary{font-size:12px;padding:7px 12px}.top-actions a{text-decoration:none;font-size:12px}.admin-main{max-width:1150px;margin:30px auto;padding:20px}.admin-card{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}.admin-main table{width:100%;border-collapse:collapse}.admin-main td,.admin-main th{text-align:left;padding:12px;border-bottom:1px solid var(--line)}.admin-main button{margin:3px}.admin-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.admin-table-wrap{overflow:auto}.admin-stats{display:flex;gap:24px;flex-wrap:wrap}.admin-stat strong{display:block;font-size:25px;color:var(--blue)}
+.admin-main #tasks{white-space:pre-wrap}
+.file-row{display:flex;align-items:center;gap:3px;min-width:0}.file-row .file-item{flex:1;min-width:0}.file-reference{flex-shrink:0;background:#edf3ff;color:#587bad;border:1px solid #e1e9f8;border-radius:6px;padding:4px 6px;font-size:10px}.performance-note{font-size:10px;color:#8998ad;border-top:1px solid #eef2f7;padding-top:8px;margin-top:12px;white-space:normal}
+@media(max-height:800px){.database-preview{height:120px;max-height:22%}.composer textarea{height:60px}.conversation-heading{min-height:48px}.execution-controls{padding:4px 0}.chat-messages{padding-top:14px}}
+.db-grid>.db-empty{box-sizing:border-box;margin:0;padding:16px 18px;font-family:inherit;font-size:12px;font-weight:400;line-height:1.6;color:var(--muted);white-space:normal;overflow-wrap:anywhere;max-width:100%;}
+.db-preview-head>strong{min-width:0;overflow-wrap:anywhere;line-height:1.5;}
+.db-preview-head>div,.db-preview-foot>div{flex-wrap:wrap;min-width:0;}
+.db-preview-foot{flex-wrap:wrap;}
+.db-preview-foot>span{min-width:0;overflow-wrap:anywhere;}
+.conversation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.conversation-heading>.conversation-controls{margin:0;padding:0;border:0;min-width:0;gap:6px;}
+.conversation-heading .conversation-controls select{width:180px;max-width:100%;margin:0;padding:6px 9px;font-size:12px;}
+.conversation-heading .conversation-controls button{font-size:12px;padding:5px 7px;}
+.db-preview-resize{flex-shrink:0;height:16px;line-height:12px;text-align:center;cursor:ns-resize;color:#aab6c7;touch-action:none;user-select:none;}
+.db-preview-resize:hover,.db-preview-resize:focus-visible{background:#edf3ff;color:var(--blue);}
+.database-preview.collapsed{height:39px!important;max-height:39px!important;}
+.database-preview.collapsed .db-preview-resize{display:none;}
+.line-diff{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:8px;margin:10px 0;}
+.diff-stats{font-size:12px;color:#587186;padding:6px 12px;}
+.diff-row{display:flex;min-width:max-content;font:12px/1.7 Consolas,"Microsoft YaHei",monospace;}
+.diff-row.added{background:#e9f7ee;color:#20603c;}.diff-row.removed{background:#fff0f0;color:#9c3434;}
+.diff-number{width:48px;flex-shrink:0;text-align:right;padding:0 8px;color:#8b96a4;border-right:1px solid #dfe5ee;user-select:none;}
+.diff-row code{white-space:pre;padding:0 10px;}
+.tree-root{font-size:11px;color:var(--muted);padding:8px;border:1px dashed var(--line);border-radius:7px;margin-bottom:8px;}
+.tree-folder{margin:3px 0 3px 10px;min-width:0;}.tree-folder-name{font-size:12px;color:#586c85;padding:7px 4px;cursor:pointer;overflow-wrap:anywhere;}
+.tree-folder>.file-row{margin-left:8px;}.tree-drop-target{background:#e5edfc!important;outline:1px dashed var(--blue);border-radius:6px;}
+.execution-info{font-size:15px;color:#8494ac;cursor:help;line-height:1;}
+.delete-warning{white-space:pre-wrap;color:#b54545;background:#fff4f4;padding:12px;border-radius:8px;}.tree-root .text-button{margin-left:8px;font-size:12px;}
+.tree-menu{position:fixed;z-index:1000;min-width:160px;padding:5px;background:white;border:1px solid var(--line);box-shadow:0 8px 28px #24395826;border-radius:10px;}
+.tree-menu button{display:block;width:100%;text-align:left;background:transparent;font-size:12px;padding:8px 12px;border-radius:6px;color:var(--ink);}.tree-menu button:hover{background:var(--blue-soft);}
+.reference-chip{font-size:12px;max-width:280px;}.reference-chip>span:not(.reference-icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.reference-icon{color:var(--blue);font-size:20px;}

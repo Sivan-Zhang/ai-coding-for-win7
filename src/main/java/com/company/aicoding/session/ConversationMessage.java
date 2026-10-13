@@ -14,6 +14,15 @@ public class ConversationMessage {
     private boolean applied;
     private String taskStatus = "idle";
     private String taskAction = "";
+    private String thinkingContent = "";
+    private boolean thinkingRequested;
+    private boolean thinkingRunning;
+    public String getThinkingContent() { return thinkingContent == null ? "" : thinkingContent; }
+    public void setThinkingContent(String value) { thinkingContent = value == null ? "" : value; }
+    public boolean isThinkingRequested() { return thinkingRequested; }
+    public void setThinkingRequested(boolean value) { thinkingRequested = value; }
+    public boolean isThinkingRunning() { return thinkingRunning; }
+    public void setThinkingRunning(boolean value) { thinkingRunning = value; }
 
     public ConversationMessage() {
     }

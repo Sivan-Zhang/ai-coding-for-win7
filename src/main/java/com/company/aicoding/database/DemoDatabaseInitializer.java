@@ -9,7 +9,7 @@ import java.sql.Statement;
 /** Creates a small local H2 database for offline UI and query-flow testing. */
 public final class DemoDatabaseInitializer {
     public static final String DEFAULT_JDBC_URL =
-            "jdbc:h2:file:./demo-database/ai-coding-for-win7-demo-v1;MODE=MySQL;DATABASE_TO_LOWER=TRUE";
+            "jdbc:h2:file:./demo-database/generic-codewise-demo-v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE";
     public static final String DEFAULT_DRIVER_CLASS = "org.h2.Driver";
 
     private DemoDatabaseInitializer() {

@@ -34,7 +34,7 @@ public class DatabaseAgentRuntimeTest {
         try {
             DatabaseAgentRuntime runtime = new DatabaseAgentRuntime(config,
                     new OpenAiCompatibleClient(config), output);
-            DatabaseAgentRuntime.Result result = runtime.run("把数据保存到表格",
+            DatabaseAgentRuntime.Result result = runtime.run("把数据保存到表格", 
                     "FOCUS_TABLE=HOTEL_ORDERS\nLAST_RESULT_KIND=COUNT\n"
                             + "LAST_READ_SQL=SELECT COUNT(*) FROM HOTEL_ORDERS\n"
                             + "导出规则：COUNT 不是表数据。", null);

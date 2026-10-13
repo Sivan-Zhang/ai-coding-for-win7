@@ -26,6 +26,8 @@ public final class TextEditingActions {
         component.getDocument().addUndoableEditListener(new UndoableEditListener() {
             @Override
             public void undoableEditHappened(UndoableEditEvent event) {
+                if (event.getEdit() instanceof javax.swing.event.DocumentEvent
+                        && ((javax.swing.event.DocumentEvent) event.getEdit()).getType() == javax.swing.event.DocumentEvent.EventType.CHANGE) return;
                 undoManager.addEdit(event.getEdit());
             }
         });

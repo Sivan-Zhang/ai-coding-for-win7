@@ -64,10 +64,11 @@ public class EndToEndWorkflowTest {
         FileNode root = new ProjectScanner().scan(project);
         FileNode selectedController = find(root, "src/main/java/example/UserController.java");
         assertNotNull(selectedController);
-        assertTrue(find(root, "src/main/java/example/UserController.class") == null);
+        assertNotNull(find(root, "src/main/java/example/UserController.class"));
 
         List<FileNode> selectedNodes = new ArrayList<FileNode>();
         selectedNodes.add(selectedController);
+        selectedNodes.add(find(root, "src/main/java/example/UserController.class"));
         List<SelectedFile> selectedFiles = new FileContextReader(project, 200000L, 800000L)
                 .readSelectedFiles(selectedNodes);
 

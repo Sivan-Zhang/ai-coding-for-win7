@@ -13,6 +13,55 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ProjectAgentToolsTest {
+    @Test
+    public void findsNestedBasenamesAndExactIgnoredDirectoryPaths() throws Exception {
+        File root = temporaryFolder.newFolder("many");
+        Files.createDirectories(new File(root, "src/deep").toPath());
+        Files.createDirectories(new File(root, "target").toPath());
+        Files.write(new File(root, "src/deep/Requested.java").toPath(), "class Requested {}".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(root, "target/Requested.java").toPath(), new byte[0]);
+        ProjectAgentTools tools = new ProjectAgentTools(100);
+        assertTrue(tools.findFiles(root, "requested.java").contains("src/deep/Requested.java"));
+        assertTrue(tools.findFiles(root, "target/Requested.java").contains("target/Requested.java"));
+    }
+
+    @Test
+    public void streamsLargeFilePastSizeLimitAndReadsLaterFiles() throws Exception {
+        File root = temporaryFolder.newFolder("large");
+        StringBuilder large = new StringBuilder();
+        for (int i = 1; i <= 10000; i++) large.append("第").append(i).append("行数据\n");
+        Files.write(new File(root, "large.txt").toPath(), large.toString().getBytes(java.nio.charset.Charset.forName("GB18030")));
+        Files.write(new File(root, "second.txt").toPath(), "必须读到第二个文件".getBytes(StandardCharsets.UTF_8));
+        ProjectAgentTools tools = new ProjectAgentTools(100, 1000);
+        String page = tools.readFileRange(root, "large.txt", 9000, 9002);
+        assertTrue(page.contains("9000: 第9000行数据"));
+        assertTrue(page.contains("NEXT_LINE=9003"));
+        String batch = tools.readFiles(root, Arrays.asList("large.txt", "second.txt"));
+        assertTrue(batch.contains("必须读到第二个文件"));
+        assertTrue(batch.contains("NEXT_LINE="));
+    }
+
+    @Test
+    public void failedFileDoesNotAbortBatchAndPendingPathsAreExplicit() throws Exception {
+        File root = temporaryFolder.newFolder("batch");
+        Files.write(new File(root, "unsupported.bin").toPath(), new byte[]{0, 1, 2});
+        Files.write(new File(root, "ok.txt").toPath(), "good".getBytes(StandardCharsets.UTF_8));
+        String result = new ProjectAgentTools(100).readFiles(root,
+                Arrays.asList("unsupported.bin", "ok.txt", "ok.txt", "ok.txt", "ok.txt", "last.txt"));
+        assertTrue(result.contains("READ_FAILED"));
+        assertTrue(result.contains("good"));
+        assertTrue(result.contains("PENDING_PATHS=[last.txt]"));
+    }
+
+    @Test
+    public void streamsUtf16AndRefusesOutsideProject() throws Exception {
+        File root = temporaryFolder.newFolder("unicode");
+        Files.write(new File(root, "unicode.txt").toPath(), "中文\n第二行".getBytes(StandardCharsets.UTF_16));
+        ProjectAgentTools tools = new ProjectAgentTools(1);
+        assertTrue(tools.readFileRange(root, "unicode.txt", 2, 2).contains("2: 第二行"));
+        assertTrue(tools.readFileRange(root, "../outside.txt", 1, 2).contains("SKIP"));
+    }
+
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -205,8 +254,8 @@ public class ProjectAgentToolsTest {
 
         String result = new ProjectAgentTools(200000L, 1000).readFiles(root, Arrays.asList("Large.txt"));
 
-        assertTrue(result.contains("工具结果过长，已截断"));
-        assertTrue(result.contains("readFileRange"));
+        assertTrue(result.contains("本行过长"));
+        assertTrue(result.contains("本行未完整读取"));
         assertTrue(result.length() < 1200);
     }
 

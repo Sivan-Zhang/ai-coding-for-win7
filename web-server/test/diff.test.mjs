@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import '../public/diff.js';
+const diff=globalThis.CodeWiseDiff;
+test('逐行差异准确保留增删和前后行号',()=>{const rows=diff('a\nb\nc','a\nx\nc\nd');assert.deepEqual(rows.filter(r=>r.kind==='removed').map(r=>r.text),['b']);assert.deepEqual(rows.filter(r=>r.kind==='added').map(r=>r.text),['x','d']);assert.equal(rows.at(-1).newLine,4);assert.deepEqual(rows.filter(r=>r.kind!=='added').map(r=>r.text),['a','b','c']);assert.deepEqual(rows.filter(r=>r.kind!=='removed').map(r=>r.text),['a','x','c','d']);});
+test('新文件、相同内容和大文件降级都保留完整内容',()=>{assert.ok(diff('','x').every(r=>r.kind==='added'));assert.ok(diff('a','a').every(r=>r.kind==='same'));const a=Array(1100).fill('a').join('\n'),b=Array(1100).fill('b').join('\n'),rows=diff(a,b);assert.equal(rows.filter(r=>r.kind==='added').length,1100);assert.equal(rows.filter(r=>r.kind==='removed').length,1100);});

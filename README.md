@@ -8,6 +8,10 @@
 
 [English](#english) · [中文](#中文)
 
+Latest source update: desktop **1.3.7** and optional Web server **0.3.2**. See [Web server setup](web-server/README.md). The Web server requires Node.js 24 or newer and is separate from the Java 8 desktop application; it does not support running its server runtime on Windows 7.
+
+最新源码：桌面版 **1.3.7**，另附独立 Web 服务器版 **0.3.2**。部署方法见 [Web 版说明](web-server/README.md)。Web 服务端需要 Node.js 24+，与 Java 8 桌面端独立；其服务端运行时不支持 Windows 7。
+
 ---
 
 <a id="english"></a>
@@ -46,7 +50,7 @@ To build one locally, supply a redistributable Java 8 runtime in `jre8\\` and th
 
 ```bat
 package-dist.bat
-powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.1.3
+powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.3.7
 ```
 
 ### Contributing
@@ -93,7 +97,7 @@ GitHub Release 可以提供内置 Java 8 的 Win7 x64 单文件便携 EXE，终�
 
 ```bat
 package-dist.bat
-powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.1.3
+powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.3.7
 ```
 
 ### 参与贡献

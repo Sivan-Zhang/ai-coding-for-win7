@@ -11,10 +11,12 @@ import java.util.Properties;
 
 public class AppConfig {
     private static final int DEFAULT_MAX_TOKENS = 8192;
+    public static final String DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL =
+            "http://127.0.0.1:8091/svn/example/front-demo";
     // A typo such as 819200 can make a vLLM request exceed the server context window.
     private static final int MAX_REASONABLE_MAX_TOKENS = 65536;
     public static final File DEFAULT_FILE = new File(
-            new File(System.getProperty("user.home"), ".ai-coding-for-win7"),
+            new File(System.getProperty("user.home"), ".ai-coding-client"),
             "config.properties");
 
     private final String apiBaseUrl;
@@ -24,6 +26,11 @@ public class AppConfig {
     private final double temperature;
     private final int maxTokens;
     private final boolean disableQwenThinking;
+    private String thinkingParameterFormat = "qwen";
+    private String thinkingCustomTemplate = com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE;
+    private int contextWindowTokens = 32768;
+    private int modelWindowTokens = 32768;
+    private boolean autoDetectModelWindow = true;
     private final long maxFileBytes;
     private final long maxTotalBytes;
     private final boolean databaseEnabled;
@@ -40,6 +47,8 @@ public class AppConfig {
     private final int maxContextChars;
     private final String codingConventionDocumentPath;
     private final int uiScalePercent;
+    private final String digitalGenericTemplateSvnUrl;
+    private final String svnClientExecutablePath;
 
     public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
                      double temperature, int maxTokens, boolean disableQwenThinking,
@@ -109,6 +118,37 @@ public class AppConfig {
                      int databaseMaxRows, int databaseQueryTimeoutSeconds,
                      int agentMaxTurns, int maxContextChars, String codingConventionDocumentPath,
                      int uiScalePercent, String databaseType) {
+        this(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens, disableQwenThinking,
+                maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass, databaseDriverJar,
+                databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema, databaseMaxRows,
+                databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars, codingConventionDocumentPath,
+                uiScalePercent, databaseType, DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL);
+    }
+
+    public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
+                     double temperature, int maxTokens, boolean disableQwenThinking,
+                     long maxFileBytes, long maxTotalBytes, boolean databaseEnabled,
+                     String databaseDriverClass, String databaseDriverJar, String databaseJdbcUrl,
+                     String databaseUsername, String databasePassword, String databaseSchema,
+                     int databaseMaxRows, int databaseQueryTimeoutSeconds,
+                     int agentMaxTurns, int maxContextChars, String codingConventionDocumentPath,
+                     int uiScalePercent, String databaseType, String digitalGenericTemplateSvnUrl) {
+        this(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens, disableQwenThinking,
+                maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass, databaseDriverJar,
+                databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema, databaseMaxRows,
+                databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars, codingConventionDocumentPath,
+                uiScalePercent, databaseType, digitalGenericTemplateSvnUrl, "");
+    }
+
+    public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
+                     double temperature, int maxTokens, boolean disableQwenThinking,
+                     long maxFileBytes, long maxTotalBytes, boolean databaseEnabled,
+                     String databaseDriverClass, String databaseDriverJar, String databaseJdbcUrl,
+                     String databaseUsername, String databasePassword, String databaseSchema,
+                     int databaseMaxRows, int databaseQueryTimeoutSeconds,
+                     int agentMaxTurns, int maxContextChars, String codingConventionDocumentPath,
+                     int uiScalePercent, String databaseType, String digitalGenericTemplateSvnUrl,
+                     String svnClientExecutablePath) {
         this.apiBaseUrl = trimTrailingSlash(apiBaseUrl);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model == null ? "" : model.trim();
@@ -132,6 +172,9 @@ public class AppConfig {
         this.maxContextChars = maxContextChars <= 0 ? 30000 : maxContextChars;
         this.codingConventionDocumentPath = safeTrim(codingConventionDocumentPath);
         this.uiScalePercent = normalizeUiScalePercent(uiScalePercent);
+        this.digitalGenericTemplateSvnUrl = safeTrim(digitalGenericTemplateSvnUrl).length() == 0
+                ? DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL : safeTrim(digitalGenericTemplateSvnUrl);
+        this.svnClientExecutablePath = safeTrim(svnClientExecutablePath);
     }
 
     public static AppConfig load() {
@@ -179,14 +222,15 @@ public class AppConfig {
             databaseSchema = "PUBLIC";
         }
 
-        return new AppConfig(
-                properties.getProperty("api.baseUrl", "http://127.0.0.1:8000/v1"),
+        AppConfig loaded = new AppConfig(
+                properties.getProperty("api.baseUrl", ""),
                 properties.getProperty("api.key", ""),
                 properties.getProperty("api.model", "Qwen3-32B"),
                 parseInt(properties.getProperty("api.timeoutSeconds"), 120),
                 parseDouble(properties.getProperty("api.temperature"), 0.2d),
                 parseInt(properties.getProperty("api.maxTokens"), DEFAULT_MAX_TOKENS),
-                parseBoolean(properties.getProperty("api.disableQwenThinking"), true),
+                !parseBoolean(properties.getProperty("api.thinkingEnabled"),
+                        !parseBoolean(properties.getProperty("api.disableQwenThinking"), false)),
                 parseLong(properties.getProperty("limits.maxFileBytes"), 200000L),
                 parseLong(properties.getProperty("limits.maxTotalBytes"), 800000L),
                 parseBoolean(properties.getProperty("db.enabled"), true),
@@ -202,8 +246,17 @@ public class AppConfig {
                 parseInt(properties.getProperty("limits.maxContextChars"), 30000),
                 properties.getProperty("coding.conventionDocumentPath", ""),
                 parseInt(properties.getProperty("ui.scalePercent"), 0),
-                properties.getProperty("db.type", "")
+                properties.getProperty("db.type", ""),
+                properties.getProperty("project.digitalGenericTemplateSvnUrl", DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL),
+                properties.getProperty("project.svnClientExecutablePath", "")
         );
+        loaded.thinkingParameterFormat = properties.getProperty("api.thinkingParameterFormat", "qwen");
+        loaded.thinkingCustomTemplate = properties.getProperty("api.thinkingCustomTemplate",
+                com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE);
+        loaded.contextWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("limits.contextWindowTokens"), 32768));
+        loaded.modelWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("api.modelWindowTokens"), 32768));
+        loaded.autoDetectModelWindow = parseBoolean(properties.getProperty("api.autoDetectModelWindow"), true);
+        return loaded;
     }
 
     private static int normalizeMaxTokens(int value) {
@@ -230,6 +283,12 @@ public class AppConfig {
         properties.setProperty("api.temperature", String.valueOf(temperature));
         properties.setProperty("api.maxTokens", String.valueOf(maxTokens));
         properties.setProperty("api.disableQwenThinking", String.valueOf(disableQwenThinking));
+        properties.setProperty("api.thinkingEnabled", String.valueOf(isThinkingEnabled()));
+        properties.setProperty("api.thinkingParameterFormat", thinkingParameterFormat);
+        properties.setProperty("api.thinkingCustomTemplate", thinkingCustomTemplate);
+        properties.setProperty("limits.contextWindowTokens", String.valueOf(contextWindowTokens));
+        properties.setProperty("api.modelWindowTokens", String.valueOf(modelWindowTokens));
+        properties.setProperty("api.autoDetectModelWindow", String.valueOf(autoDetectModelWindow));
         properties.setProperty("limits.maxFileBytes", String.valueOf(maxFileBytes));
         properties.setProperty("limits.maxTotalBytes", String.valueOf(maxTotalBytes));
         properties.setProperty("db.enabled", String.valueOf(databaseEnabled));
@@ -246,6 +305,8 @@ public class AppConfig {
         properties.setProperty("limits.maxContextChars", String.valueOf(maxContextChars));
         properties.setProperty("coding.conventionDocumentPath", codingConventionDocumentPath);
         properties.setProperty("ui.scalePercent", String.valueOf(uiScalePercent));
+        properties.setProperty("project.digitalGenericTemplateSvnUrl", digitalGenericTemplateSvnUrl);
+        properties.setProperty("project.svnClientExecutablePath", svnClientExecutablePath);
 
         OutputStream outputStream = null;
         try {
@@ -294,7 +355,7 @@ public class AppConfig {
     }
 
     private static String trimTrailingSlash(String value) {
-        String result = value == null || value.trim().isEmpty() ? "http://127.0.0.1:8000/v1" : value.trim();
+        String result = value == null ? "" : value.trim();
         while (result.endsWith("/")) {
             result = result.substring(0, result.length() - 1);
         }
@@ -386,7 +447,7 @@ public class AppConfig {
     }
 
     public int getMaxContextChars() {
-        return maxContextChars;
+        return (int) Math.max(maxContextChars, Math.min(4000000L, (long) contextWindowTokens * 4));
     }
 
     public String getCodingConventionDocumentPath() {
@@ -396,5 +457,57 @@ public class AppConfig {
     /** 0 means automatic; other values are a user-selected percent applied at the next launch. */
     public int getUiScalePercent() {
         return uiScalePercent;
+    }
+
+    public String getDigitalGenericTemplateSvnUrl() {
+        return digitalGenericTemplateSvnUrl;
+    }
+
+    public String getSvnClientExecutablePath() {
+        return svnClientExecutablePath;
+    }
+
+    /** Keeps a changed template address for the next project creation as well. */
+    public AppConfig withDigitalGenericTemplateSvnUrl(String templateSvnUrl) {
+        return new AppConfig(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens,
+                disableQwenThinking, maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass,
+                databaseDriverJar, databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
+                databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
+                codingConventionDocumentPath, uiScalePercent, databaseType, templateSvnUrl,
+                svnClientExecutablePath).withThinking(isThinkingEnabled(), thinkingParameterFormat, thinkingCustomTemplate)
+                .withContextBudget(contextWindowTokens, modelWindowTokens, autoDetectModelWindow);
+    }
+
+    public boolean isThinkingEnabled() { return !disableQwenThinking; }
+    public String getThinkingParameterFormat() { return thinkingParameterFormat; }
+    public String getThinkingCustomTemplate() { return thinkingCustomTemplate; }
+
+    public AppConfig withThinking(boolean enabled, String format, String template) {
+        AppConfig copy = new AppConfig(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens,
+                !enabled, maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass,
+                databaseDriverJar, databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
+                databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
+                codingConventionDocumentPath, uiScalePercent, databaseType, digitalGenericTemplateSvnUrl,
+                svnClientExecutablePath);
+        copy.thinkingParameterFormat = format == null ? "qwen" : format;
+        copy.thinkingCustomTemplate = template == null ? com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE : template;
+        copy.contextWindowTokens = contextWindowTokens;
+        copy.modelWindowTokens = modelWindowTokens;
+        copy.autoDetectModelWindow = autoDetectModelWindow;
+        return copy;
+    }
+
+    public int getContextWindowTokens() { return contextWindowTokens; }
+    public int getModelWindowTokens() { return modelWindowTokens; }
+    public boolean isAutoDetectModelWindow() { return autoDetectModelWindow; }
+    private static int normalizeContextTokens(int value) { return value >= 1024 && value <= 4000000 ? value : 32768; }
+    public AppConfig withContextBudget(int totalTokens, int modelTokens, boolean autoDetect) {
+        if (totalTokens < 1024 || totalTokens > 4000000 || modelTokens < 1024 || modelTokens > 4000000)
+            throw new IllegalArgumentException("上下文 Token 必须在 1024 到 4000000 之间。");
+        AppConfig copy = withThinking(isThinkingEnabled(), thinkingParameterFormat, thinkingCustomTemplate);
+        copy.contextWindowTokens = totalTokens;
+        copy.modelWindowTokens = modelTokens;
+        copy.autoDetectModelWindow = autoDetect;
+        return copy;
     }
 }

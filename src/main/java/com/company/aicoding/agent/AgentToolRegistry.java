@@ -97,7 +97,7 @@ public class AgentToolRegistry {
 
             @Override
             public String getDescription() {
-                return "读取少量文件的完整内容，图片会尝试本地 OCR";
+                return "读取少量文件的完整内容，图片以视觉附件发送，不使用 OCR";
             }
 
             @Override

@@ -13,6 +13,24 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class ProjectFileServiceTest {
+    @Test public void importsExternalFileWithoutMovingOrOverwriting() throws Exception {
+        File root = temporaryFolder.newFolder("import-project");
+        File source = temporaryFolder.newFile("external.rar");
+        byte[] bytes = new byte[]{0, 1, 2, 3, -1};
+        Files.write(source.toPath(), bytes);
+        ProjectFileService service = new ProjectFileService();
+        File first = service.importFile(root, source, root);
+        File second = service.importFile(root, source, root);
+        assertTrue(source.isFile());
+        assertTrue(!first.equals(second));
+        org.junit.Assert.assertArrayEquals(bytes, Files.readAllBytes(first.toPath()));
+        org.junit.Assert.assertArrayEquals(bytes, Files.readAllBytes(second.toPath()));
+    }
+    @Test(expected = java.io.IOException.class) public void rejectsExternalDestination() throws Exception {
+        File root = temporaryFolder.newFolder("safe-project");
+        File source = temporaryFolder.newFile("source.bin");
+        new ProjectFileService().importFile(root, source, temporaryFolder.getRoot());
+    }
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 

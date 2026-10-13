@@ -8,6 +8,15 @@ import java.util.Collections;
 import static org.junit.Assert.assertEquals;
 
 public class AgentRuntimeTest {
+    @Test
+    public void prioritizesExplicitFileAndBoundsHugeSelection() {
+        java.util.List<String> paths = new java.util.ArrayList<String>();
+        for (int i = 0; i < 3000; i++) paths.add("src/File" + i + ".java");
+        String hints = AgentRuntime.describeHints(paths, "解释File2999.java的内容");
+        org.junit.Assert.assertTrue(hints.startsWith("src/File2999.java"));
+        org.junit.Assert.assertTrue(hints.contains("共选中3000个"));
+        org.junit.Assert.assertTrue(hints.length() < 8500);
+    }
     private final AgentRuntime runtime = new AgentRuntime(null, null, null, null, null, null, null);
 
     @Test

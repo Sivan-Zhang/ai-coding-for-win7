@@ -29,3 +29,10 @@ verify-release.bat
 *.sha256
 *.ai.*.bak
 META-INF/
+node_modules/
+data/
+runtime/
+test-results/
+.build-cache/
+config.local.json
+*.tgz

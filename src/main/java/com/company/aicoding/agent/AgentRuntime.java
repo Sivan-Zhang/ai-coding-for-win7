@@ -88,6 +88,14 @@ public final class AgentRuntime {
         }
     }
 
+    private List<SelectedFile> readVisualFiles(List<String> paths) throws IOException {
+        List<String> images = new ArrayList<String>();
+        if (paths != null) for (String path : paths) {
+            if (path != null && path.toLowerCase(java.util.Locale.ENGLISH).matches(".*\\.(png|jpe?g|gif|bmp|webp|pdf)$")) images.add(path);
+        }
+        return images.isEmpty() ? new ArrayList<SelectedFile>() : fileReader.read(images, false);
+    }
+
     private final AppConfig config;
     private final OpenAiCompatibleClient client;
     private final AgentToolRegistry toolRegistry;
@@ -115,7 +123,48 @@ public final class AgentRuntime {
         final StringBuilder observations = new StringBuilder();
         observations.append("Intent: ").append(intentName).append('\n');
         List<String> hints = selectedPathHints == null ? new ArrayList<String>() : selectedPathHints;
+        List<SelectedFile> visualFiles = readVisualFiles(hints);
+        client.setVisualAttachments(visualFiles);
         String agentRequirement = requirement;
+        com.company.aicoding.ai.LongDocumentGenerator.ResumeTask resume =
+                com.company.aicoding.ai.LongDocumentGenerator.findResumeTask(projectRoot, requirement, hints);
+        if (resume != null && com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) == 0) {
+            String path = projectRoot.getCanonicalFile().toURI().relativize(resume.target.toURI()).getPath();
+            progress(listener, "已找到未完成文档 " + path + "，继续已保存的增量草稿。");
+            java.util.List<SelectedFile> files = fileReader.read(java.util.Collections.singletonList(path), true);
+            return new Result(null, changeGenerator.generate(resume.requirement, files,
+                    conversationContext + "\n用户本次追加要求：" + requirement,
+                    steps, trace, listener), steps, trace);
+        }
+        if (com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) > 0
+                && !requirement.matches("(?s).*(修改|修复|重构).*")) {
+            List<String> documentPaths = inferStandaloneCreationPaths(requirement);
+            if (documentPaths.size() == 1 && documentPaths.get(0).matches("(?i).*\\.(md|txt)$")) {
+                progress(listener, "已启用长文档分段生成，完成的段落将自动保存草稿。");
+                List<SelectedFile> files = fileReader.read(documentPaths, true);
+                StringBuilder documentContext = new StringBuilder(conversationContext == null ? "" : conversationContext);
+                if (!hints.isEmpty()) {
+                    for (String hint : hints) {
+                        if (documentContext.length() >= 12000) break;
+                        String normalized = com.company.aicoding.project.ProjectPaths.normalizeSafeRelativeFilePath(projectRoot.getCanonicalFile(), hint);
+                        File referenceFile = new File(projectRoot, normalized).getCanonicalFile();
+                        com.company.aicoding.project.FileContextReader.ensureInsideRoot(projectRoot.getCanonicalFile(), referenceFile);
+                        String source;
+                        if (com.company.aicoding.project.ProjectFileTypes.isEditableTextFile(referenceFile))
+                            source = com.company.aicoding.project.TextRangeReader.read(referenceFile, normalized, 1, 120, Math.max(500, 12000-documentContext.length()));
+                        else {
+                            java.util.List<SelectedFile> references=fileReader.read(java.util.Collections.singletonList(normalized),false);
+                            source=references.isEmpty()?"":references.get(0).getContent();
+                            if(source==null)source="";
+                        }
+                        documentContext.append("\n参考文件：").append(normalized).append('\n')
+                                .append(source.substring(0, Math.min(source.length(), Math.max(0, 12000 - documentContext.length()))));
+                    }
+                }
+                return new Result(null, changeGenerator.generate(requirement, files, documentContext.toString(),
+                        steps, trace, listener), steps, trace);
+            }
+        }
         boolean standaloneCreation = isStandaloneCreationRequest(requirement);
         if (standaloneCreation) {
             agentRequirement += "\n\n这是一个独立的新建任务，不是在修改现有项目。"
@@ -133,24 +182,27 @@ public final class AgentRuntime {
             }
         }
         if (!hints.isEmpty()) {
-            observations.append("User-selected candidate files: ").append(hints).append('\n');
-            agentRequirement += "\n\nUser-selected candidate files: " + hints
-                    + ". These are path hints only; their contents have not been uploaded. "
+            String hintSummary = describeHints(hints, requirement);
+            observations.append("User-selected candidate files: ").append(hintSummary).append('\n');
+            agentRequirement += "\n\nUser-selected candidate files: " + hintSummary
+                    + ". Selected images and PDF page images are attached visually; other files are path hints only. "
                     + "Decide whether reading any is useful for the request. Do not read every selected file by default. "
                     + "Prefer these paths before searching the whole project unless they are insufficient.";
-            addStep(steps, trace, 0, "selectedCandidates", hints.toString());
+            addStep(steps, trace, 0, "selectedCandidates", hintSummary);
         }
         OpenAiCompatibleClient.AgentSession session = client.startAgentSession(agentRequirement, conversationContext);
+        client.attachVisualFiles(session, visualFiles);
         AutoModifyTargetResolver targetResolver = new AutoModifyTargetResolver();
         Set<String> observedModifyPaths = new LinkedHashSet<String>();
         Set<String> executedActionKeys = new LinkedHashSet<String>();
-        boolean commandAttempted = false;
+        boolean commandResultObserved = false;
         boolean hasProjectEvidence = false;
         boolean needsProjectEvidence = !"execute".equals(intentName) && requiresProjectEvidence(requirement);
         int maxTurns = "execute".equals(intentName)
                 ? Math.max(config.getAgentMaxTurns(), 12) : config.getAgentMaxTurns();
 
         for (int turn = 1; turn <= maxTurns; turn++) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("任务已中断");
             progress(listener, "正在规划下一步...");
             AgentAction action = client.decideAgentAction(session, agentRequirement, conversationContext,
                     observations.toString() + "\n\n可用工具：\n" + toolRegistry.describeForPrompt());
@@ -165,8 +217,9 @@ public final class AgentRuntime {
                     addStep(steps, trace, turn, "finishRejectedNoEvidence", feedback);
                     continue;
                 }
-                if ("execute".equals(intentName) && !commandAttempted) {
-                    String feedback = "执行任务必须先调用 runCommand 或 startCommand，不能只返回普通回答。";
+                if ("execute".equals(intentName) && !commandResultObserved) {
+                    String feedback = "执行任务必须先获得一次真实命令状态，不能只返回普通回答。"
+                            + "请调用 runCommand/startCommand；若用户拒绝、工具失败或只得到打开窗口提示，不构成执行证据。";
                     client.recordAgentFeedback(session, feedback);
                     addStep(steps, trace, turn, "finishRejectedNoCommand", feedback);
                     continue;
@@ -229,8 +282,9 @@ public final class AgentRuntime {
             String result;
             try {
                 result = toolExecutor.execute(action);
-                if ("runCommand".equals(actionName) || "startCommand".equals(actionName)) {
-                    commandAttempted = true;
+                if ("runCommand".equals(actionName) || "startCommand".equals(actionName)
+                        || "readCommandOutput".equals(actionName)) {
+                    commandResultObserved = commandResultObserved || hasVerifiedCommandState(result);
                 }
             } catch (Exception ex) {
                 result = "工具执行失败：" + safe(ex.getMessage());
@@ -238,7 +292,25 @@ public final class AgentRuntime {
             observations.append("\n--- turn ").append(turn).append(" action=").append(actionName)
                     .append(" ---\n").append(result);
             client.recordAgentToolResult(session, action, result);
-            if (isProjectEvidenceAction(actionName)) {
+            if ("readFiles".equals(actionName)) {
+                try {
+                    List<SelectedFile> readImages = readVisualFiles(action.getPaths());
+                    client.attachVisualFiles(session, readImages);
+                    for (SelectedFile image : readImages) {
+                        boolean exists = false;
+                        for (SelectedFile prior : visualFiles) {
+                            if (prior.getRelativePath().equals(image.getRelativePath())) exists = true;
+                        }
+                        if (!exists) visualFiles.add(image);
+                    }
+                    client.setVisualAttachments(visualFiles);
+                } catch (IOException ex) {
+                    client.recordAgentFeedback(session, "图片读取失败：" + ex.getMessage());
+                }
+            }
+            if (isProjectEvidenceAction(actionName) && !result.startsWith("工具执行失败")
+                    && !result.startsWith("SKIP") && !result.startsWith("READ_FAILED")
+                    && !result.startsWith("未找到")) {
                 hasProjectEvidence = true;
             }
             if ("modify".equals(intentName)) {
@@ -260,7 +332,7 @@ public final class AgentRuntime {
             return new Result("自动模式确认这是修改任务，但没有可靠定位到可修改文件。请补充目标文件路径。",
                     null, steps, trace);
         }
-        return new Result(client.summarizeAgentObservationsStream(requirement, conversationContext,
+        return new Result("已达到本次工具轮次上限（" + maxTurns + "轮），以下为当前进展，尚不代表任务全部完成。可提高设置中的工具轮次或继续追问。\n\n" + client.summarizeAgentObservationsStream(requirement, conversationContext,
                 observations.toString(), listener == null ? null : new OpenAiCompatibleClient.StreamListener() {
                     @Override
                     public void onDelta(String delta) {
@@ -297,6 +369,20 @@ public final class AgentRuntime {
                 || "projectSummary".equals(action) || "listProjectTree".equals(action));
     }
 
+    private boolean hasVerifiedCommandState(String result) {
+        if (result == null) {
+            return false;
+        }
+        return result.contains("COMMAND_RESULT state=completed")
+                || result.contains("COMMAND_RESULT state=failed")
+                || result.contains("COMMAND_RESULT state=timed_out")
+                || result.contains("COMMAND_SESSION state=running")
+                || result.contains("COMMAND_SESSION state=completed")
+                || result.contains("COMMAND_SESSION state=failed")
+                || result.contains("COMMAND_SESSION state=timed_out")
+                || result.contains("COMMAND_SESSION state=stopped");
+    }
+
     private boolean isProjectEvidenceAction(String action) {
         return action != null && ("projectSummary".equals(action) || "listProjectTree".equals(action)
                 || "findFiles".equals(action) || "fileOutline".equals(action)
@@ -327,9 +413,31 @@ public final class AgentRuntime {
                 || value.contains("这个文件") || value.contains("这个项目"));
     }
 
+    static String describeHints(List<String> paths, String requirement) {
+        List<String> ordered = new ArrayList<String>(paths);
+        final String request = requirement == null ? "" : requirement.toLowerCase(java.util.Locale.ROOT);
+        java.util.Collections.sort(ordered, (a, b) -> Boolean.compare(
+                request.contains(new File(b).getName().toLowerCase(java.util.Locale.ROOT)),
+                request.contains(new File(a).getName().toLowerCase(java.util.Locale.ROOT))));
+        StringBuilder result = new StringBuilder();
+        int count = 0;
+        for (String path : ordered) {
+            if (count >= 40 || result.length() + path.length() > 8000) break;
+            result.append(path).append('\n'); count++;
+        }
+        if (count < paths.size()) result.append("[共选中").append(paths.size()).append("个文件，仅列出")
+                .append(count).append("个候选路径；其余文件仍可通过 findFiles 按用户指定名称定位并读取。]");
+        return result.toString();
+    }
+
     List<String> inferStandaloneCreationPaths(String requirement) {
         List<String> paths = new ArrayList<String>();
         String value = requirement == null ? "" : requirement.trim();
+        if (com.company.aicoding.ai.LongDocumentGenerator.requestedLength(value) > 0) {
+            Matcher document = Pattern.compile("([\\w\\-./\\u4e00-\\u9fa5]+\\.(?:md|txt))\\b", Pattern.CASE_INSENSITIVE).matcher(value);
+            paths.add(document.find() ? document.group(1) : "长文档.md");
+            return paths;
+        }
         Matcher explicit = Pattern.compile("(?i)([\\w\\-./\\u4e00-\\u9fa5]+\\.(?:html?|css|js|ts|py|java|go|cs|cpp|c|sql|md|json|xml|ya?ml))")
                 .matcher(value);
         while (explicit.find()) {

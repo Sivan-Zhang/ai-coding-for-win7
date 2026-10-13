@@ -17,6 +17,28 @@ import static org.junit.Assert.fail;
 
 public class DatabaseQueryServiceTest {
     @Test
+    public void previewsDataAndDetailedColumnsWithoutWildcardLeakage() throws Exception {
+        String url = "jdbc:h2:mem:table_preview;DB_CLOSE_DELAY=-1";
+        try (Connection c = DriverManager.getConnection(url, "sa", ""); Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE TEST_A (ID INT PRIMARY KEY, TITLE VARCHAR(64) NOT NULL)");
+            s.execute("CREATE TABLE TESTXA (OTHER INT)");
+            s.execute("COMMENT ON COLUMN TEST_A.TITLE IS '标题'");
+            s.execute("INSERT INTO TEST_A VALUES (1, '示例')");
+        }
+        AppConfig config = new AppConfig("http://localhost/v1", "", "test", 30, .2, 100,
+                true, 200000, 800000, false, "org.h2.Driver", "", url, "sa", "", "PUBLIC", 200, 30);
+        DatabaseQueryService service = new DatabaseQueryService(config);
+        DatabaseCatalog catalog = service.readCatalog();
+        assertEquals(1, service.previewTable(catalog, "TEST_A").getRowCount());
+        DatabaseQueryResult fields = service.previewColumns(catalog, "TEST_A");
+        assertEquals(2, fields.getRowCount());
+        assertEquals("64", fields.getRows().get(1).get(2));
+        assertEquals("标题", fields.getRows().get(1).get(7));
+        assertEquals("是", fields.getRows().get(0).get(4));
+        try { service.previewTable(catalog, "MISSING"); fail("Unknown table must be rejected"); }
+        catch (java.io.IOException expected) { }
+    }
+    @Test
     public void executesReadOnlyQueryAgainstLocalDemoDatabase() throws Exception {
         String url = "jdbc:h2:mem:query_service_test;DB_CLOSE_DELAY=-1";
         DemoDatabaseInitializer.ensureDatabase(url);

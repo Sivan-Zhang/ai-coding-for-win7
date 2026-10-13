@@ -104,6 +104,40 @@ public class AppConfigTest {
     }
 
     @Test
+    public void savesAndLoadsDigitalGenericTemplateSvnUrl() throws Exception {
+        File file = temporaryFolder.newFile("template-svn.properties");
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L,
+                false, "", "", "", "", "", "", 200, 30,
+                6, 30000, "", 100, "", "http://svn.example.local/templates/digital-generic");
+
+        original.save(file);
+
+        assertEquals("http://svn.example.local/templates/digital-generic",
+                AppConfig.load(file).getDigitalGenericTemplateSvnUrl());
+    }
+
+    @Test
+    public void remembersTemplateAddressChosenAtProjectCreation() {
+        AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
+                60, 0.2d, 8192, true, 1000L, 2000L);
+
+        AppConfig changed = original.withDigitalGenericTemplateSvnUrl("http://svn.example.local/new-template");
+
+        assertEquals("http://svn.example.local/new-template", changed.getDigitalGenericTemplateSvnUrl());
+        assertEquals(original.getApiBaseUrl(), changed.getApiBaseUrl());
+    }
+    @Test public void contextBudgetSurvivesSettingsThinkingAndTemplateCopies() throws Exception {
+        AppConfig original=AppConfig.load(new File(temporaryFolder.getRoot(),"none.properties"))
+                .withContextBudget(131072,65536,false).withThinking(true,"flat",null)
+                .withDigitalGenericTemplateSvnUrl("http://svn/template");
+        File saved=temporaryFolder.newFile("token-budget.properties");original.save(saved);
+        AppConfig loaded=AppConfig.load(saved);
+        assertEquals(131072,loaded.getContextWindowTokens());assertEquals(65536,loaded.getModelWindowTokens());
+        assertEquals(false,loaded.isAutoDetectModelWindow());assertEquals("flat",loaded.getThinkingParameterFormat());
+    }
+
+    @Test
     public void migratesLegacyDemoDatabaseCredentials() throws Exception {
         File file = temporaryFolder.newFile("legacy-demo.properties");
         Properties properties = new Properties();
@@ -120,7 +154,7 @@ public class AppConfigTest {
         }
 
         AppConfig loaded = AppConfig.load(file);
-        assertEquals("jdbc:h2:file:./demo-database/ai-coding-for-win7-demo-v1;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+        assertEquals("jdbc:h2:file:./demo-database/generic-codewise-demo-v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
                 loaded.getDatabaseJdbcUrl());
         assertEquals("sa", loaded.getDatabaseUsername());
         assertEquals("", loaded.getDatabasePassword());

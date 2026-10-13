@@ -77,7 +77,8 @@ public final class DatabaseAgentRuntime {
         String lastSql = "";
         String lastRaw = "";
         boolean databaseObserved = false;
-        int maxTurns = Math.max(4, Math.min(10, config.getAgentMaxTurns()));
+        int maxTurns = Math.max(4, config.getAgentMaxTurns());
+        OpenAiCompatibleClient.AgentSession session = client.startDatabaseAgentSession(requirement, conversationContext);
 
         // Exporting a previously discussed table is a deterministic local operation, not a task
         // that should be re-inferred from a long natural-language history.  In particular, a
@@ -91,8 +92,9 @@ public final class DatabaseAgentRuntime {
         }
 
         for (int turn = 1; turn <= maxTurns; turn++) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("任务已中断");
             progress(listener, "数据库 Agent 第 " + turn + " 轮：正在规划下一步...");
-            AgentAction action = client.decideDatabaseAgentAction(requirement, conversationContext,
+            AgentAction action = client.decideDatabaseAgentAction(session, requirement, conversationContext,
                     ContextBudgeter.fitAgentObservations(observations.toString(), config.getMaxContextChars()));
             if (action == null || action.getAction() == null) {
                 throw new IOException("数据库 Agent 没有返回有效动作。");
@@ -118,11 +120,13 @@ public final class DatabaseAgentRuntime {
             if (executed.contains(key) && !"createArtifact".equals(actionName)) {
                 appendObservation(observations, turn, actionName, "相同工具调用已经执行，请换一种观察或直接回答。");
                 addStep(steps, trace, turn, "databaseDuplicateSkipped", key);
+                client.recordAgentToolResult(session, action, "相同工具调用已经执行，请换一种观察或直接回答。");
                 continue;
             }
 
             progress(listener, displayAction(actionName));
             boolean completedAction = false;
+            int observationStart = observations.length();
             try {
                 if ("testConnection".equals(actionName)) {
                     String product = database.testConnection();
@@ -165,6 +169,8 @@ public final class DatabaseAgentRuntime {
                     if (!operation.requiresConfirmation()) {
                         appendObservation(observations, turn, actionName,
                                 "这是只读 SQL，请使用 executeQuery，而不是 prepareWrite。");
+                        client.recordAgentToolResult(session, action,
+                                "这是只读 SQL，请使用 executeQuery，而不是 prepareWrite。");
                         continue;
                     }
                     int estimated = database.estimateAffectedRows(operation);
@@ -184,6 +190,7 @@ public final class DatabaseAgentRuntime {
                 } else if ("exportResult".equals(actionName)) {
                     if (lastResult == null) {
                         appendObservation(observations, turn, actionName, "还没有查询结果，请先 executeQuery。");
+                        client.recordAgentToolResult(session, action, "还没有查询结果，请先 executeQuery。");
                         continue;
                     }
                     ExportedArtifact exported = exportResult(firstPath(action), lastSql);
@@ -199,16 +206,23 @@ public final class DatabaseAgentRuntime {
                 if (completedAction && !"createArtifact".equals(actionName)) {
                     executed.add(key);
                 }
+                if (completedAction) {
+                    client.recordAgentToolResult(session, action, observations.substring(observationStart));
+                } else {
+                    client.recordAgentToolResult(session, action, observations.substring(observationStart));
+                }
             } catch (Exception ex) {
                 String error = ex.getMessage() == null ? ex.toString() : ex.getMessage();
                 appendObservation(observations, turn, actionName, "工具执行失败：" + error);
                 trace.add(new AgentTraceStep(turn, "databaseToolFailed", actionName, error));
                 steps.add("第" + turn + "轮：" + actionName + " 失败：" + error);
+                client.recordAgentToolResult(session, action, observations.substring(observationStart));
             }
         }
         String answer = client.summarizeAgentObservations(requirement, conversationContext,
                 ContextBudgeter.fitAgentObservations(observations.toString(), config.getMaxContextChars()));
-        return result(answer, null, -1, lastSql, lastRaw, artifacts, steps, trace);
+        return result("已达到本次工具轮次上限（" + maxTurns + "轮），以下为当前进展，任务可能尚未完成。\n\n" + answer,
+                null, -1, lastSql, lastRaw, artifacts, steps, trace);
     }
 
     private Result exportFocusedConversationData(String requirement, String conversationContext,
@@ -376,7 +390,8 @@ public final class DatabaseAgentRuntime {
 
     private String limit(String value, int maximum) {
         String clean = value == null ? "" : value;
-        return clean.length() <= maximum ? clean : clean.substring(0, maximum) + "\n[内容已截断]";
+        return clean.length() <= maximum ? clean : clean.substring(0, maximum)
+                + "\n[仅本轮工具观察摘要已裁剪；不代表模型上下文溢出]";
     }
 
     private String safe(String value) {

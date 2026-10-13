@@ -320,6 +320,55 @@ public class DatabaseQueryService {
         return new DatabaseQueryResult(columns, rows, truncated, System.currentTimeMillis() - start);
     }
 
+    /** Uses catalog-validated names and the driver's identifier quoting, never user SQL. */
+    public DatabaseQueryResult previewTable(DatabaseCatalog catalog, String name) throws SQLException, IOException {
+        if (!catalog.getTableNames().contains(name)) throw new IOException("表不在当前数据库目录中");
+        String qualified;
+        try (Connection connection = openConnection(true)) {
+            String quote = connection.getMetaData().getIdentifierQuoteString().trim();
+            qualified = quoteIdentifier(name, quote);
+            String schema = catalog.getSchemaName();
+            if (schema != null && !schema.isEmpty()) qualified = quoteIdentifier(schema, quote) + "." + qualified;
+            else if (catalog.getCatalogName() != null && !catalog.getCatalogName().isEmpty())
+                qualified = quoteIdentifier(catalog.getCatalogName(), quote) + "." + qualified;
+        }
+        return executeReadOnly("SELECT * FROM " + qualified);
+    }
+
+    private String quoteIdentifier(String name, String quote) throws IOException {
+        if (quote.length() == 0) {
+            if (!name.matches("[\\p{L}_][\\p{L}\\p{N}_$]*")) throw new IOException("驱动不支持此表名的引用方式");
+            return name;
+        }
+        return quote + name.replace(quote, quote + quote) + quote;
+    }
+
+    public DatabaseQueryResult previewColumns(DatabaseCatalog catalog, String name) throws SQLException, IOException {
+        if (!catalog.getTableNames().contains(name)) throw new IOException("表不在当前数据库目录中");
+        List<List<String>> rows = new ArrayList<List<String>>();
+        try (Connection connection = openConnection(true)) {
+            DatabaseMetaData metadata = connection.getMetaData();
+            Set<String> primary = new java.util.HashSet<String>();
+            try (ResultSet keys = metadata.getPrimaryKeys(catalog.getCatalogName(), catalog.getSchemaName(), name)) {
+                while (keys.next()) primary.add(keys.getString("COLUMN_NAME"));
+            } catch (SQLException ignored) { /* Some restricted accounts cannot read key metadata. */ }
+            String escape = metadata.getSearchStringEscape();
+            String pattern = name;
+            if (escape != null && !escape.isEmpty()) pattern = name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
+            try (ResultSet columns = metadata.getColumns(catalog.getCatalogName(), catalog.getSchemaName(), pattern, "%")) {
+                while (columns.next()) {
+                    if (!name.equals(columns.getString("TABLE_NAME"))) continue;
+                    String field = columns.getString("COLUMN_NAME");
+                    rows.add(java.util.Arrays.asList(field, columns.getString("TYPE_NAME"),
+                            columns.getString("COLUMN_SIZE"), columns.getString("DECIMAL_DIGITS"),
+                            primary.contains(field) ? "是" : "", columns.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls ? "否" : "是",
+                            columns.getString("COLUMN_DEF"), columns.getString("REMARKS")));
+                }
+            }
+        }
+        return new DatabaseQueryResult(java.util.Arrays.asList("字段名", "类型", "长度 / 精度", "小数位", "主键", "允许空值", "默认值", "注释"), rows, false, 0);
+    }
+
     /**
      * Re-runs a verified read-only statement and streams every returned row to CSV.  This is kept
      * separate from {@link #executeReadOnly(String)}: its 200-row-style preview limit protects the
@@ -434,6 +483,7 @@ public class DatabaseQueryService {
             DemoDatabaseInitializer.ensureDatabase(config.getDatabaseJdbcUrl());
         }
         Properties properties = new Properties();
+        if (config.getDatabaseJdbcUrl().startsWith("jdbc:oracle:")) properties.setProperty("remarksReporting", "true");
         if (config.getDatabaseUsername().length() > 0) {
             properties.setProperty("user", config.getDatabaseUsername());
         }

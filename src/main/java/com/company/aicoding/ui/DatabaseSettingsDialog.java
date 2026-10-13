@@ -501,7 +501,9 @@ public class DatabaseSettingsDialog extends JDialog {
                 parsePositiveInt(maxRowsField.getText(), "最大返回行数"),
                 parsePositiveInt(timeoutField.getText(), "查询超时"), config.getAgentMaxTurns(),
                 config.getMaxContextChars(), config.getCodingConventionDocumentPath(), config.getUiScalePercent(),
-                type.name());
+                type.name(), config.getDigitalGenericTemplateSvnUrl(), config.getSvnClientExecutablePath())
+                .withThinking(config.isThinkingEnabled(), config.getThinkingParameterFormat(), config.getThinkingCustomTemplate())
+                .withContextBudget(config.getContextWindowTokens(), config.getModelWindowTokens(), config.isAutoDetectModelWindow());
     }
 
     private void validateConnection(DatabaseConnectionProfile.Type type, String url, String driverClass) {

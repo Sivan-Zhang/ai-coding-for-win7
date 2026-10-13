@@ -49,6 +49,7 @@ public class ProjectScannerTest {
         Files.write(new File(logs, "app.log").toPath(), "log".getBytes(StandardCharsets.UTF_8));
 
         Files.write(new File(root, "lib.jar").toPath(), new byte[]{1, 2, 3});
+        Files.write(new File(root, "archive.rar").toPath(), new byte[]{1, 2, 3});
         Files.write(new File(root, "readme.docx").toPath(), new byte[]{1, 2, 3});
         Files.write(new File(root, "screen.png").toPath(), new byte[]{1, 2, 3});
 
@@ -66,7 +67,8 @@ public class ProjectScannerTest {
         assertFalse(tree.contains("dist"));
         assertFalse(tree.contains("logs"));
         assertFalse(tree.contains(".class"));
-        assertFalse(tree.contains(".jar"));
+        assertTrue(tree.contains("lib.jar"));
+        assertTrue(tree.contains("archive.rar"));
     }
 
     @Test

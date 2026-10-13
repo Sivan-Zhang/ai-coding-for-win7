@@ -1,0 +1,12 @@
+// Official, pinned Temurin runtime. Build-time network only; deployment is fully offline.
+import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';import {spawn} from 'node:child_process';
+const root=fileURLToPath(new URL('../',import.meta.url)),tag='jdk8u502-b07',cache=path.join(root,'.build-cache','java');await fs.mkdir(cache,{recursive:true});
+const base='https://github.com/adoptium/temurin8-binaries/releases/download/'+tag+'/';
+for(const [platform,destination,extension] of [['windows','java-win','zip'],['linux','jre-linux','tar.gz']]){
+  const name='OpenJDK8U-jre_x64_'+platform+'_hotspot_8u502b07.'+extension,asset={browser_download_url:base+name},checksum={browser_download_url:base+name+'.sha256.txt'};
+  const check=await fetch(checksum.browser_download_url,{signal:AbortSignal.timeout(30000)});if(!check.ok)throw new Error('无法读取校验值');const expected=(await check.text()).trim().split(/\s+/)[0];
+  const archive=path.join(cache,name);let data;try{data=await fs.readFile(archive);}catch(e){if(e.code!=='ENOENT')throw e;const download=await fetch(asset.browser_download_url,{signal:AbortSignal.timeout(180000)});if(!download.ok)throw new Error('Java下载HTTP '+download.status);data=Buffer.from(await download.arrayBuffer());}
+  if(createHash('sha256').update(data).digest('hex')!==expected)throw new Error('Java运行时SHA256不符');await fs.writeFile(archive,data);
+  const unpack=path.join(cache,platform);await fs.mkdir(unpack,{recursive:true});const args=['-xf',archive,'-C',unpack];if(platform==='linux'&&process.platform==='win32')args.push('--exclude='+tag+'-jre/man/ja','--exclude='+tag+'-jre/lib/amd64/server/libjsig.so');await new Promise((resolve,reject)=>{const child=spawn('tar',args,{stdio:'inherit'});child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(new Error('Java解压失败')));});
+  const source=path.join(unpack,tag+'-jre');await fs.access(path.join(source,'release'));if(platform==='linux'&&process.platform==='win32')await fs.copyFile(path.join(source,'lib','amd64','libjsig.so'),path.join(source,'lib','amd64','server','libjsig.so'));await fs.cp(source,path.join(root,'runtime',destination),{recursive:true});await fs.writeFile(path.join(root,'runtime',destination,'DOWNLOAD.json'),JSON.stringify({source:asset.browser_download_url,sha256:expected,version:tag,windowsBuildNote:platform==='linux'?'libjsig链接展开为文件；省略man/ja目录别名，保留ja_JP.UTF-8手册':''},null,2));console.log(platform+' Java校验与准备完成');
+}

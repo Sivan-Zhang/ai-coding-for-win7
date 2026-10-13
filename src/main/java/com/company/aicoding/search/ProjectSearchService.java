@@ -55,7 +55,7 @@ public class ProjectSearchService {
     private void collect(File root, File file, List<String> queries, List<SearchResult> results) throws IOException {
         if (file.isDirectory()) {
             String name = file.getName().toLowerCase(Locale.ENGLISH);
-            if (".svn".equals(name) || ".git".equals(name) || ".idea".equals(name)
+            if (".svn".equals(name) || ".git".equals(name) || ".idea".equals(name) || ".codewise-drafts".equals(name)
                     || "target".equals(name) || "node_modules".equals(name)
                     || "dist".equals(name) || "logs".equals(name) || "build".equals(name)
                     || "out".equals(name)) {

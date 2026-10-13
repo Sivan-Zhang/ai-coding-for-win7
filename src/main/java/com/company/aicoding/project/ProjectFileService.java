@@ -57,6 +57,15 @@ public class ProjectFileService {
         return target;
     }
 
+    public File importFile(File projectRoot, File source, File targetDirectory) throws IOException {
+        File directory = canonicalDirectory(projectRoot, targetDirectory);
+        if (!source.isFile()) throw new IOException("请拖入文件，暂不支持外部文件夹：" + source.getName());
+        File target = nextAvailableTarget(directory, source.getName()).getCanonicalFile();
+        FileContextReader.ensureInsideRoot(projectRoot.getCanonicalFile(), target);
+        Files.copy(source.toPath(), target.toPath(), StandardCopyOption.COPY_ATTRIBUTES);
+        return target;
+    }
+
     public File copyToDirectory(File projectRoot, File source, File targetDirectory) throws IOException {
         File canonicalRoot = projectRoot.getCanonicalFile();
         File canonicalSource = source.getCanonicalFile();
@@ -119,10 +128,6 @@ public class ProjectFileService {
         if (!canonicalFile.isFile()) {
             throw new IOException("请选择文件。");
         }
-        if (canonicalFile.length() > maxFileBytes) {
-            throw new IOException("文件过大，无法在编辑窗口中打开。");
-        }
-
         DecodedFile decoded = decode(Files.readAllBytes(canonicalFile.toPath()));
         String relativePath = canonicalRoot.toURI().relativize(canonicalFile.toURI()).getPath();
         return new EditableFile(canonicalFile, relativePath, decoded.content,

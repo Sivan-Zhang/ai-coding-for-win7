@@ -13,7 +13,7 @@ public class ProjectScanner {
     private static final String TEMP_ATTACHMENT_DIR_NAME = "临时附件";
 
     private static final Set<String> IGNORED_DIRS = new HashSet<String>(Arrays.asList(
-            ".svn", ".git", ".idea", "target", "node_modules", "dist", "logs", "build", "out"
+            ".svn", ".git", ".idea", ".codewise-drafts", "target", "node_modules", "dist", "logs", "build", "out"
     ));
 
     private static final Set<String> IGNORED_EXTENSIONS = new HashSet<String>(Arrays.asList(
@@ -62,9 +62,7 @@ public class ProjectScanner {
                 continue;
             }
             String childRelativePath = root.toURI().relativize(child.getCanonicalFile().toURI()).getPath();
-            if (child.isDirectory() || ProjectFileTypes.isSupportedContextFile(child)) {
-                node.addChild(scanNode(root, child, childRelativePath));
-            }
+            node.addChild(scanNode(root, child, childRelativePath));
         }
         return node;
     }
@@ -78,7 +76,7 @@ public class ProjectScanner {
         if (file.isDirectory() && IGNORED_DIRS.contains(name)) {
             return true;
         }
-        return !file.isDirectory() && hasExtension(name, IGNORED_EXTENSIONS);
+        return false;
     }
 
     private boolean isTempAttachmentDirectory(File file) {

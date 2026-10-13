@@ -2,6 +2,7 @@ package com.company.aicoding.ui;
 
 import com.company.aicoding.project.EditableFile;
 import com.company.aicoding.project.ProjectFileService;
+import com.formdev.flatlaf.util.UIScale;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -10,8 +11,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -23,7 +22,7 @@ public class FileEditorDialog extends JDialog {
     private final ProjectFileService fileService;
     private final File projectRoot;
     private final EditableFile editableFile;
-    private final JTextArea editorArea = new JTextArea();
+    private final FoldableCodePane editorArea = new FoldableCodePane();
 
     private boolean saved;
 
@@ -43,7 +42,8 @@ public class FileEditorDialog extends JDialog {
                 + "    [" + editableFile.getCharsetName() + (editableFile.hasUtf8Bom() ? ", UTF-8 BOM" : "") + "]");
         pathLabel.setBorder(BorderFactory.createEmptyBorder(8, 10, 6, 10));
 
-        editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        editorArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, UIScale.scale(13)));
+        editorArea.setSyntaxPath(editableFile.getRelativePath());
         editorArea.setText(editableFile.getContent());
         editorArea.setCaretPosition(0);
         TextEditingActions.install(editorArea);
@@ -67,13 +67,13 @@ public class FileEditorDialog extends JDialog {
         buttons.add(saveButton);
 
         add(pathLabel, BorderLayout.NORTH);
-        add(new JScrollPane(editorArea), BorderLayout.CENTER);
+        add(editorArea.createScrollPane(), BorderLayout.CENTER);
         add(buttons, BorderLayout.SOUTH);
     }
 
     private void save() {
         try {
-            fileService.saveEditableFile(projectRoot, editableFile, editorArea.getText());
+            fileService.saveEditableFile(projectRoot, editableFile, editorArea.getSourceText());
             saved = true;
             JOptionPane.showMessageDialog(this, "保存完成。");
         } catch (Exception ex) {

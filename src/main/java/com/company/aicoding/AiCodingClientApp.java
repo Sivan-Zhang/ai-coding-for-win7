@@ -20,26 +20,7 @@ public class AiCodingClientApp {
             @Override
             public void run() {
                 try {
-                    com.formdev.flatlaf.FlatLightLaf.setup();
-                    // A restrained light IDE palette that still renders correctly on Java 8 / Windows 7.
-                    // FlatLaf scales its defaults, but an explicitly supplied Font is treated as
-                    // an absolute pixel size. Scale it here as well so normal Swing controls and
-                    // StyledDocument text use the same visual size on 125%/150%/175% displays.
-                    UIManager.put("defaultFont", new Font("Microsoft YaHei UI", Font.PLAIN,
-                            UIScale.scale(13)));
-                    UIManager.put("Button.arc", 10);
-                    UIManager.put("Component.arc", 10);
-                    UIManager.put("TextComponent.arc", 10);
-                    UIManager.put("CheckBox.arc", 5);
-                    UIManager.put("ProgressBar.arc", 10);
-                    UIManager.put("ScrollBar.width", 10);
-                    UIManager.put("ScrollBar.thumbArc", 8);
-                    UIManager.put("ScrollBar.trackArc", 8);
-                    UIManager.put("Component.focusWidth", 1);
-                    UIManager.put("Component.focusColor", new Color(147, 197, 253));
-                    UIManager.put("TabbedPane.tabType", "card");
-                    UIManager.put("TabbedPane.showTabSeparators", true);
-                    UIManager.put("TitlePane.unifiedBackground", false);
+                    com.company.aicoding.ui.WorkspaceTheme.install();
                 } catch (Exception ignored) {
                     try {
                         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());

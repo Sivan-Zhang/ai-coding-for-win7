@@ -25,7 +25,7 @@ public class BackupService {
     private final File backupBaseDir;
 
     public BackupService() {
-        this(new File(new File(System.getProperty("user.home"), ".ai-coding-for-win7"), "backups"));
+        this(new File(new File(System.getProperty("user.home"), ".ai-coding-client"), "backups"));
     }
 
     public BackupService(File backupBaseDir) {
@@ -48,12 +48,17 @@ public class BackupService {
         }
 
         if (target.exists()) {
-            if (change.isNewFile()) {
-                throw new IOException("The target file was created after the preview. Generate the change again: " + change.getPath());
+            byte[] current = Files.readAllBytes(target.toPath());
+            // Re-applying an already saved preview is harmless; never overwrite divergent content.
+            if (Arrays.equals(current, encode(change))) return null;
+            if (change.isNewFile() && current.length != 0) {
+                throw new IOException("目标文件在预览后已存在且包含不同内容，未覆盖：" + change.getPath()
+                        + "。请重新读取文件后生成修改；当前预览仍保留。");
             }
-            if (change.getOriginalContent() != null
-                    && !Arrays.equals(Files.readAllBytes(target.toPath()), encodeOriginal(change))) {
-                throw new IOException("The file changed after the preview. Read it again before applying: " + change.getPath());
+            if (!change.isNewFile() && change.getOriginalContent() != null
+                    && !Arrays.equals(current, encodeOriginal(change))) {
+                throw new IOException("文件在预览后已被修改，未覆盖：" + change.getPath()
+                        + "。请重新读取后生成修改；当前预览仍保留。");
             }
         }
 

@@ -37,12 +37,20 @@ public class SettingsDialog extends JDialog {
     private final JTextField timeoutField = new JTextField(8);
     private final JTextField temperatureField = new JTextField(8);
     private final JTextField maxTokensField = new JTextField(8);
-    private final JCheckBox disableQwenThinkingBox = new JCheckBox("关闭 Qwen 思考输出");
-    private final JTextField maxFileBytesField = new JTextField(12);
-    private final JTextField maxTotalBytesField = new JTextField(12);
+    private final JTextField agentTurnsField = new JTextField(8);
+    private final JCheckBox thinkingEnabledBox = new JCheckBox("默认开启模型思考");
+    private final JComboBox<String> thinkingFormatBox = new JComboBox<String>(new String[]{
+            "Qwen / vLLM（chat_template_kwargs）", "顶层 enable_thinking", "thinking.type", "reasoning_effort", "自定义 JSON"});
+    private final javax.swing.JTextArea thinkingTemplateArea = new javax.swing.JTextArea(3, 34);
+    private static final String[] THINKING_FORMATS = {"qwen", "flat", "deepseek", "effort", "custom"};
+    private final JTextField contextTokensField = new JTextField(12);
+    private final JTextField modelWindowField = new JTextField(12);
+    private final JCheckBox autoModelWindowBox = new JCheckBox("优先读取接口公布的模型窗口");
     private final JComboBox<String> uiScaleBox = new JComboBox<String>(
             new String[]{"自动（推荐）", "100%", "125%", "150%", "175%"});
     private final JTextField codingConventionDocumentField = new JTextField(34);
+    private final JTextField digitalGenericTemplateSvnUrlField = new JTextField(34);
+    private final JTextField svnClientExecutableField = new JTextField(34);
     private final JButton advancedToggleButton = new JButton("显示高级设置");
     private final JPanel advancedPanel = new JPanel(new GridBagLayout());
     private boolean advancedSettingsVisible;
@@ -65,15 +73,27 @@ public class SettingsDialog extends JDialog {
         addRow(commonForm, row++, "API 地址", baseUrlField);
         addRow(commonForm, row++, "API Key", apiKeyField);
         addRow(commonForm, row++, "模型名称", modelField);
-        addRow(commonForm, row++, "代码命名规范要求", buildCodingConventionDocumentField());
-
         int advancedRow = 0;
+        addRow(advancedPanel, advancedRow++, "思考参数格式", thinkingFormatBox);
+        thinkingTemplateArea.setLineWrap(true);
+        thinkingTemplateArea.setToolTipText("自定义参数用 ${enabled} 表示开关；例如 {\"chat_template_kwargs\":{\"enable_thinking\":${enabled}}}");
+        addRow(advancedPanel, advancedRow++, "自定义思考参数", new javax.swing.JScrollPane(thinkingTemplateArea));
+        thinkingFormatBox.addActionListener(e -> thinkingTemplateArea.setEnabled(thinkingFormatBox.getSelectedIndex() == 4));
+        addRow(advancedPanel, advancedRow++, "代码命名规范要求", buildCodingConventionDocumentField());
+        addRow(advancedPanel, advancedRow++, "示例项目模板 SVN 地址", digitalGenericTemplateSvnUrlField);
+        addRow(advancedPanel, advancedRow++, "SVN 客户端路径（可选）", buildSvnClientExecutableField());
+
         addRow(advancedPanel, advancedRow++, "超时时间（秒）", timeoutField);
         addRow(advancedPanel, advancedRow++, "温度", temperatureField);
         addRow(advancedPanel, advancedRow++, "最大输出 Token", maxTokensField);
-        addRow(advancedPanel, advancedRow++, "Qwen 思考", disableQwenThinkingBox);
-        addRow(advancedPanel, advancedRow++, "单文件大小限制", maxFileBytesField);
-        addRow(advancedPanel, advancedRow++, "总上下文大小限制", maxTotalBytesField);
+        addRow(advancedPanel, advancedRow++, "最大工具轮次", agentTurnsField);
+        agentTurnsField.setToolTipText("工具规划与执行的轮数；长文档分段生成不受此轮次限制，可随时中断。");
+        addRow(advancedPanel, advancedRow++, "模型思考", thinkingEnabledBox);
+        addRow(advancedPanel, advancedRow++, "总上下文预算（Token）", contextTokensField);
+        addRow(advancedPanel, advancedRow++, "模型窗口（手动备用，Token）", modelWindowField);
+        addRow(advancedPanel, advancedRow++, "自动对齐模型窗口", autoModelWindowBox);
+        contextTokensField.setToolTipText("包含输入与输出预留；实际预算取此值与服务模型窗口的较小值，接近预算自动压缩历史和参考摘录。");
+        modelWindowField.setToolTipText("接口未公布窗口时使用此值；请填写内网服务器实际部署窗口，不是模型宣传上限。");
         addRow(advancedPanel, advancedRow++, "界面缩放（重启生效）", uiScaleBox);
         advancedPanel.setVisible(false);
 
@@ -92,7 +112,7 @@ public class SettingsDialog extends JDialog {
         advancedSection.add(advancedHeader, BorderLayout.NORTH);
         advancedSection.add(advancedPanel, BorderLayout.CENTER);
         forms.add(advancedSection, BorderLayout.CENTER);
-        content.add(forms, BorderLayout.CENTER);
+        content.add(new javax.swing.JScrollPane(forms), BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         JButton testButton = new JButton("测试连接");
         testButton.addActionListener(new ActionListener() {
@@ -122,7 +142,9 @@ public class SettingsDialog extends JDialog {
         add(content, BorderLayout.CENTER);
         add(buttons, BorderLayout.SOUTH);
         pack();
-        setResizable(false);
+        setResizable(true);
+        java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+        setSize(getWidth(), Math.min(getHeight(), screen.height - 100));
         setLocationRelativeTo(getOwner());
     }
 
@@ -131,6 +153,8 @@ public class SettingsDialog extends JDialog {
         advancedPanel.setVisible(advancedSettingsVisible);
         advancedToggleButton.setText(advancedSettingsVisible ? "收起高级设置" : "显示高级设置");
         pack();
+        java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+        setSize(getWidth(), Math.min(getHeight(), screen.height - 100));
         setLocationRelativeTo(getOwner());
     }
 
@@ -169,6 +193,31 @@ public class SettingsDialog extends JDialog {
         return panel;
     }
 
+    private JPanel buildSvnClientExecutableField() {
+        JPanel panel = new JPanel(new BorderLayout(6, 0));
+        panel.add(svnClientExecutableField, BorderLayout.CENTER);
+        JButton chooseButton = new JButton("选择...");
+        chooseButton.setToolTipText("可选择 svn.exe 或 TortoiseSVN 的 TortoiseProc.exe；留空时自动探测");
+        chooseButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                chooseSvnClientExecutable();
+            }
+        });
+        panel.add(chooseButton, BorderLayout.EAST);
+        return panel;
+    }
+
+    private void chooseSvnClientExecutable() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("选择 SVN 客户端程序");
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        chooser.setFileFilter(new FileNameExtensionFilter("程序文件 (*.exe)", "exe"));
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            svnClientExecutableField.setText(chooser.getSelectedFile().getAbsolutePath());
+        }
+    }
+
     private void chooseCodingConventionDocument() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("选择代码命名规范 Word 文档");
@@ -191,11 +240,19 @@ public class SettingsDialog extends JDialog {
         timeoutField.setText(String.valueOf(config.getTimeoutSeconds()));
         temperatureField.setText(String.valueOf(config.getTemperature()));
         maxTokensField.setText(String.valueOf(config.getMaxTokens()));
-        disableQwenThinkingBox.setSelected(config.isDisableQwenThinking());
-        maxFileBytesField.setText(String.valueOf(config.getMaxFileBytes()));
-        maxTotalBytesField.setText(String.valueOf(config.getMaxTotalBytes()));
+        agentTurnsField.setText(String.valueOf(config.getAgentMaxTurns()));
+        thinkingEnabledBox.setSelected(config.isThinkingEnabled());
+        for (int i = 0; i < THINKING_FORMATS.length; i++)
+            if (THINKING_FORMATS[i].equals(config.getThinkingParameterFormat())) thinkingFormatBox.setSelectedIndex(i);
+        thinkingTemplateArea.setText(config.getThinkingCustomTemplate());
+        thinkingTemplateArea.setEnabled(thinkingFormatBox.getSelectedIndex() == 4);
+        contextTokensField.setText(String.valueOf(config.getContextWindowTokens()));
+        modelWindowField.setText(String.valueOf(config.getModelWindowTokens()));
+        autoModelWindowBox.setSelected(config.isAutoDetectModelWindow());
         uiScaleBox.setSelectedItem(uiScaleLabel(config.getUiScalePercent()));
         codingConventionDocumentField.setText(config.getCodingConventionDocumentPath());
+        digitalGenericTemplateSvnUrlField.setText(config.getDigitalGenericTemplateSvnUrl());
+        svnClientExecutableField.setText(config.getSvnClientExecutablePath());
     }
 
     private void approve() {
@@ -209,6 +266,12 @@ public class SettingsDialog extends JDialog {
     }
 
     private AppConfig buildConfigFromFields() {
+        String format = THINKING_FORMATS[thinkingFormatBox.getSelectedIndex()];
+        String template = thinkingTemplateArea.getText().trim();
+        try {
+            com.company.aicoding.ai.ThinkingOptions.parameters(format, template, true);
+            com.company.aicoding.ai.ThinkingOptions.parameters(format, template, false);
+        } catch (java.io.IOException ex) { throw new IllegalArgumentException(ex.getMessage()); }
         return new AppConfig(
                 requireText(baseUrlField, "API 地址"),
                 new String(apiKeyField.getPassword()),
@@ -216,9 +279,9 @@ public class SettingsDialog extends JDialog {
                 parsePositiveInt(timeoutField.getText(), "超时时间"),
                 parseTemperature(temperatureField.getText()),
                 parsePositiveInt(maxTokensField.getText(), "最大输出 Token"),
-                disableQwenThinkingBox.isSelected(),
-                parsePositiveLong(maxFileBytesField.getText(), "单文件大小限制"),
-                parsePositiveLong(maxTotalBytesField.getText(), "总上下文大小限制"),
+                !thinkingEnabledBox.isSelected(),
+                config.getMaxFileBytes(),
+                config.getMaxTotalBytes(),
                 config.isDatabaseEnabled(),
                 config.getDatabaseDriverClass(),
                 config.getDatabaseDriverJar(),
@@ -228,12 +291,16 @@ public class SettingsDialog extends JDialog {
                 config.getDatabaseSchema(),
                 config.getDatabaseMaxRows(),
                 config.getDatabaseQueryTimeoutSeconds(),
-                config.getAgentMaxTurns(),
+                parsePositiveInt(agentTurnsField.getText(), "最大工具轮次"),
                 config.getMaxContextChars(),
                 readCodingConventionDocumentPath(),
                 readUiScalePercent(),
-                config.getDatabaseType()
-        );
+                config.getDatabaseType(),
+                requireText(digitalGenericTemplateSvnUrlField, "示例项目模板 SVN 地址"),
+                readSvnClientExecutablePath()
+        ).withThinking(thinkingEnabledBox.isSelected(), format, template)
+                .withContextBudget(parsePositiveInt(contextTokensField.getText(), "总上下文 Token"),
+                        parsePositiveInt(modelWindowField.getText(), "模型窗口 Token"), autoModelWindowBox.isSelected());
     }
 
     private String uiScaleLabel(int value) {
@@ -267,6 +334,22 @@ public class SettingsDialog extends JDialog {
         }
     }
 
+    private String readSvnClientExecutablePath() {
+        String value = svnClientExecutableField.getText() == null ? "" : svnClientExecutableField.getText().trim();
+        if (value.length() == 0) {
+            return "";
+        }
+        File executable = new File(value);
+        if (!executable.isFile() || !executable.getName().toLowerCase().endsWith(".exe")) {
+            throw new IllegalArgumentException("SVN 客户端路径必须指向存在的 .exe 文件。\n可选择 svn.exe 或 TortoiseProc.exe。");
+        }
+        try {
+            return executable.getCanonicalPath();
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("无法读取 SVN 客户端程序路径。");
+        }
+    }
+
     private void testConnection(final JButton testButton) {
         final AppConfig testConfig;
         try {
@@ -283,7 +366,10 @@ public class SettingsDialog extends JDialog {
             protected String doInBackground() throws Exception {
                 auditLogger.log("api_test_start", "baseUrl=" + testConfig.getApiBaseUrl()
                         + " model=" + testConfig.getModel());
-                return new OpenAiCompatibleClient(testConfig).testConnection();
+                OpenAiCompatibleClient client = new OpenAiCompatibleClient(testConfig);
+                String reply = client.testConnection();
+                return (reply.length() > 160 ? reply.substring(0,160) + "..." : reply)
+                        + "\n\n" + client.getLastContextStatus();
             }
 
             @Override
@@ -292,9 +378,6 @@ public class SettingsDialog extends JDialog {
                 testButton.setText("测试连接");
                 try {
                     String response = get();
-                    if (response.length() > 160) {
-                        response = response.substring(0, 160) + "...";
-                    }
                     JOptionPane.showMessageDialog(SettingsDialog.this,
                             "连接成功。\n模型响应：" + response,
                             "连接测试", JOptionPane.INFORMATION_MESSAGE);

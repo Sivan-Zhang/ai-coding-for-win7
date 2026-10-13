@@ -51,7 +51,7 @@ public class ProjectStoreTest {
         assertTrue(summary.contains("修改登录校验"));
         assertTrue(summary.contains("src/Login.java"));
         assertTrue(new File(storeDir, "projects.json").isFile());
-        assertTrue(!new File(projectDir, ".ai-coding-for-win7").exists());
+        assertTrue(!new File(projectDir, ".ai-coding-client").exists());
     }
 
     @Test

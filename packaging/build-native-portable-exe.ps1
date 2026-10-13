@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.1.3",
+    [string]$Version = "1.3.7",
     [string]$PayloadDirectory = "dist",
     [string]$ZigPath = ""
 )

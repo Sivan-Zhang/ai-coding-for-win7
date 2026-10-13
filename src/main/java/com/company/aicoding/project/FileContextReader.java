@@ -26,7 +26,7 @@ public class FileContextReader {
     private final OcrEngine ocrEngine;
 
     public FileContextReader(File projectRoot, long maxFileBytes, long maxTotalBytes) {
-        this(projectRoot, maxFileBytes, maxTotalBytes, TesseractOcrEngine.createDefault());
+        this(projectRoot, maxFileBytes, maxTotalBytes, null);
     }
 
     public FileContextReader(File projectRoot, long maxFileBytes, long maxTotalBytes, OcrEngine ocrEngine) {
@@ -38,7 +38,6 @@ public class FileContextReader {
 
     public List<SelectedFile> readSelectedFiles(List<FileNode> selectedNodes) throws IOException {
         List<SelectedFile> selectedFiles = new ArrayList<SelectedFile>();
-        long totalBytes = 0L;
         File canonicalRoot = projectRoot.getCanonicalFile();
 
         for (FileNode node : selectedNodes) {
@@ -47,27 +46,14 @@ public class FileContextReader {
             if (!file.isFile()) {
                 continue;
             }
+            if (!ProjectFileTypes.isSupportedContextFile(file)) {
+                continue; // Visible in the file tree does not imply safe to read or send as text.
+            }
             if (ProjectFileTypes.isReadOnlyContextFile(file)) {
                 String context = readContextOnlyFile(file);
-                long contextBytes = context.getBytes(StandardCharsets.UTF_8).length;
-                if (contextBytes > maxFileBytes) {
-                    throw new IOException("附件提取后的上下文过大，已跳过处理：" + node.getRelativePath());
-                }
-                totalBytes += contextBytes;
-                if (totalBytes > maxTotalBytes) {
-                    throw new IOException("所选文件总上下文超过限制，请减少选择文件数量。");
-                }
                 selectedFiles.add(new SelectedFile(file, node.getRelativePath(), context,
                         "UTF-8", false, false, true));
             } else {
-                long fileBytes = file.length();
-                if (fileBytes > maxFileBytes) {
-                    throw new IOException("文件过大，已跳过处理：" + node.getRelativePath());
-                }
-                totalBytes += fileBytes;
-                if (totalBytes > maxTotalBytes) {
-                    throw new IOException("所选文件总大小超过限制，请减少选择文件数量。");
-                }
                 byte[] bytes = Files.readAllBytes(file.toPath());
                 DecodedFile decodedFile = decode(bytes);
                 selectedFiles.add(new SelectedFile(file, node.getRelativePath(), decodedFile.content,
@@ -132,19 +118,30 @@ public class FileContextReader {
     }
 
     private String describeImage(File file) throws IOException {
-        BufferedImage image = ImageIO.read(file);
+        int width = -1, height = -1;
+        // Metadata only: avoid decoding a large bitmap merely to describe an attachment.
+        try (javax.imageio.stream.ImageInputStream input = ImageIO.createImageInputStream(file)) {
+            if (input != null) {
+                java.util.Iterator<javax.imageio.ImageReader> readers = ImageIO.getImageReaders(input);
+                if (readers.hasNext()) {
+                    javax.imageio.ImageReader reader = readers.next();
+                    try { reader.setInput(input); width = reader.getWidth(0); height = reader.getHeight(0); }
+                    finally { reader.dispose(); }
+                }
+            }
+        }
         StringBuilder description = new StringBuilder();
-        if (image == null) {
+        if (width < 0 || height < 0) {
             description.append("[Image attachment: ").append(file.getName()).append(", ")
                     .append(file.length()).append(" bytes. Image dimensions could not be read.]");
         } else {
             description.append("[Image attachment: ").append(file.getName()).append(", ")
-                    .append(image.getWidth()).append('x').append(image.getHeight()).append(", ")
+                    .append(width).append('x').append(height).append(", ")
                     .append(file.length()).append(" bytes.]");
         }
 
         if (ocrEngine == null) {
-            return description.append("\n[Local OCR unavailable.]").toString();
+            return description.append("\n[Visual attachment; image pixels must be sent to the model separately.]").toString();
         }
         try {
             OcrResult result = ocrEngine.recognize(file);

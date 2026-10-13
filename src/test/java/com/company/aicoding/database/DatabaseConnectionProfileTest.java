@@ -57,20 +57,22 @@ public class DatabaseConnectionProfileTest {
     }
 
     @Test
-    public void optionalVendorDriversLoadOnJava8WhenProvided() throws Exception {
-        assertOptionalDriverLoads("drivers/oracle-11g/ojdbc6-11.2.0.4.jar",
+    public void bundledVendorDriversLoadOnJava8() throws Exception {
+        org.junit.Assume.assumeTrue("Optional vendor JDBC drivers are not distributed with source",
+                new File("portable-payload/drivers/oracle-11g/ojdbc6-11.2.0.4.jar").isFile()
+                && new File("portable-payload/drivers/oracle-12c/ojdbc8-12.2.0.1.jar").isFile()
+                && new File("portable-payload/drivers/dameng-dm8/DmJdbcDriver8-8.1.5.45.jar").isFile());
+        assertDriverLoads("portable-payload/drivers/oracle-11g/ojdbc6-11.2.0.4.jar",
                 "oracle.jdbc.OracleDriver");
-        assertOptionalDriverLoads("drivers/oracle-12c/ojdbc8-12.2.0.1.jar",
+        assertDriverLoads("portable-payload/drivers/oracle-12c/ojdbc8-12.2.0.1.jar",
                 "oracle.jdbc.OracleDriver");
-        assertOptionalDriverLoads("drivers/dameng-dm8/DmJdbcDriver8-8.1.5.45.jar",
+        assertDriverLoads("portable-payload/drivers/dameng-dm8/DmJdbcDriver8-8.1.5.45.jar",
                 "dm.jdbc.driver.DmDriver");
     }
 
-    private void assertOptionalDriverLoads(String path, String className) throws Exception {
+    private void assertDriverLoads(String path, String className) throws Exception {
         File jar = new File(path).getCanonicalFile();
-        if (!jar.isFile()) {
-            return;
-        }
+        Assert.assertTrue("Missing bundled driver: " + jar, jar.isFile());
         URLClassLoader loader = new URLClassLoader(new java.net.URL[]{jar.toURI().toURL()}, getClass().getClassLoader());
         try {
             Assert.assertTrue(Driver.class.isAssignableFrom(Class.forName(className, true, loader)));

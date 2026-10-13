@@ -63,6 +63,15 @@ public class FileContextReaderTest {
         assertEquals("GBK", selectedFiles.get(0).getCharsetName());
         assertFalse(selectedFiles.get(0).hasUtf8Bom());
     }
+    @Test public void legacyByteLimitsDoNotRejectLargeSelectedFiles() throws Exception {
+        File root=temporaryFolder.newFolder("large-project");
+        File first=new File(root,"one.txt"),second=new File(root,"two.txt");
+        byte[] bytes=new byte[900000];java.util.Arrays.fill(bytes,(byte)'x');
+        Files.write(first.toPath(),bytes);Files.write(second.toPath(),bytes);
+        List<SelectedFile> selected=new FileContextReader(root,200000,800000)
+                .readSelectedFiles(Arrays.asList(new FileNode(first,"one.txt",false),new FileNode(second,"two.txt",false)));
+        assertEquals(2,selected.size());assertEquals(900000,selected.get(0).getContent().length());
+    }
 
     @Test
     public void readsUtf8BomFilesAndStripsBomFromContent() throws Exception {

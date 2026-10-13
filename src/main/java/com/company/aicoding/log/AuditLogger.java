@@ -11,7 +11,7 @@ import java.util.Date;
 public class AuditLogger {
     private static final int MAX_MESSAGE_LENGTH = 1200;
     private static final File DEFAULT_LOG_DIR = new File(
-            new File(System.getProperty("user.home"), ".ai-coding-for-win7"), "logs");
+            new File(System.getProperty("user.home"), ".ai-coding-client"), "logs");
     private static final AuditLogger DEFAULT = new AuditLogger(new File(DEFAULT_LOG_DIR, "audit.log"));
 
     private final File logFile;

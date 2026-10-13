@@ -93,7 +93,8 @@ public class ProjectAgentTools {
                 continue;
             }
             if (count++ >= 5) {
-                builder.append("最多一次读取 5 个文件，其余已跳过。\n");
+                builder.append("本次最多读取5个文件。PENDING_PATHS=").append(paths.subList(count - 1, paths.size()))
+                        .append("，请单独调用 readFiles 继续读取，不代表这些文件不存在。\n");
                 break;
             }
             String relativePath;
@@ -114,22 +115,24 @@ public class ProjectAgentTools {
                 builder.append('\n');
                 continue;
             }
+            try {
             if (ProjectFileTypes.isReadOnlyContextFile(file)) {
                 List<SelectedFile> contextFiles = new FileContextReader(canonicalRoot, maxReadBytes, maxReadBytes)
                         .readSelectedFiles(Arrays.asList(new FileNode(file, relativePath, false)));
                 builder.append("=== ATTACHMENT ").append(relativePath).append(" ===\n");
                 if (!contextFiles.isEmpty()) {
-                    builder.append(contextFiles.get(0).getContent()).append("\n");
+                    String content = contextFiles.get(0).getContent();
+                    int budget = maxToolOutputChars / Math.max(1, Math.min(5, paths.size()));
+                    builder.append(content.substring(0, Math.min(content.length(), budget))).append("\n");
+                    if (content.length() > budget) builder.append("[附件仅显示摘要；完整内容尚未读取，可单独读取该附件。]\n");
                 }
             } else {
-                EditableFile editableFile = fileService.readEditableFile(canonicalRoot, file, maxReadBytes);
-                builder.append("=== FILE ").append(editableFile.getRelativePath()).append(" ===\n");
-                builder.append(editableFile.getContent()).append("\n");
+                builder.append("=== FILE ").append(relativePath).append(" ===\n");
+                builder.append(com.company.aicoding.project.TextRangeReader.read(file, relativePath, 1, 120,
+                        maxToolOutputChars / Math.max(1, Math.min(5, paths.size()))));
             }
-            if (builder.length() > maxToolOutputChars) {
-                builder.setLength(maxToolOutputChars);
-                builder.append("\n... 工具结果过长，已截断。请使用 readFileRange 读取更精确的行范围。\n");
-                break;
+            } catch (IOException ex) {
+                builder.append("READ_FAILED ").append(relativePath).append(": ").append(ex.getMessage()).append('\n');
             }
         }
         return builder.toString();
@@ -301,7 +304,12 @@ public class ProjectAgentTools {
         }
         File canonicalRoot = projectRoot.getCanonicalFile();
         String normalizedPattern = ProjectPaths.normalizeRelativePath(canonicalRoot, pattern);
-        Pattern regex = Pattern.compile(globToRegex(normalizedPattern));
+        if (!normalizedPattern.contains("*") && !normalizedPattern.contains("?")) {
+            File exact = resolveProjectFile(canonicalRoot, ProjectPaths.normalizeSafeRelativeFilePath(canonicalRoot, pattern));
+            if (exact.isFile()) return canonicalRoot.toURI().relativize(exact.toURI()).getPath() + "\n";
+        }
+        if (!normalizedPattern.contains("/")) normalizedPattern = "**/" + normalizedPattern;
+        Pattern regex = Pattern.compile(globToRegex(normalizedPattern), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         List<String> matches = new ArrayList<String>();
         collectMatchingFiles(canonicalRoot, canonicalRoot, regex, matches, 80);
         if (matches.isEmpty()) {
@@ -335,20 +343,8 @@ public class ProjectAgentTools {
         int start = startLine == null ? 1 : Math.max(1, startLine.intValue());
         int end = endLine == null ? start + 120 : Math.max(start, endLine.intValue());
         end = Math.min(end, start + 240);
-        EditableFile editableFile = fileService.readEditableFile(canonicalRoot, file, maxReadBytes);
-        String[] lines = editableFile.getContent().split("\\r?\\n", -1);
-        StringBuilder builder = new StringBuilder();
-        builder.append("=== FILE RANGE ").append(editableFile.getRelativePath())
-                .append(" lines ").append(start).append("-").append(Math.min(end, lines.length)).append(" ===\n");
-        for (int i = start; i <= end && i <= lines.length; i++) {
-            builder.append(i).append(": ").append(lines[i - 1]).append('\n');
-            if (builder.length() > maxToolOutputChars) {
-                builder.setLength(maxToolOutputChars);
-                builder.append("\n... 工具结果过长，已截断。请缩小 readFileRange 行范围。\n");
-                break;
-            }
-        }
-        return builder.toString();
+        return com.company.aicoding.project.TextRangeReader.read(file,
+                canonicalRoot.toURI().relativize(file.toURI()).getPath(), start, end, maxToolOutputChars);
     }
 
     private File resolveProjectFile(File canonicalRoot, String relativePath) throws IOException {
@@ -402,6 +398,7 @@ public class ProjectAgentTools {
         for (File child : children) {
             String childName = child.getName();
             if (child.isDirectory()) {
+                if (java.nio.file.Files.isSymbolicLink(child.toPath()) || !child.getAbsoluteFile().equals(child.getCanonicalFile())) continue;
                 if (isIgnoredDirectory(childName)) {
                     continue;
                 }
@@ -462,7 +459,7 @@ public class ProjectAgentTools {
     }
 
     private boolean isIgnoredDirectory(String name) {
-        return ".svn".equals(name) || ".git".equals(name) || ".idea".equals(name)
+        return ".svn".equals(name) || ".git".equals(name) || ".idea".equals(name) || ".codewise-drafts".equals(name)
                 || "target".equals(name) || "node_modules".equals(name)
                 || "dist".equals(name) || "logs".equals(name);
     }

@@ -16,6 +16,26 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class BackupServiceTest {
+    @Test public void savesNewPreviewIntoEmptyFileAndAllowsRepeatedSave() throws Exception {
+        File target = temporaryFolder.newFile("partial.md");
+        AiFileChange change = new AiFileChange();
+        change.setTargetFile(target); change.setPath("partial.md");
+        change.setNewFile(true); change.setNewContent("已生成的部分正文");
+        BackupService service = backupService();
+        assertTrue(service.applyChange(change).isFile());
+        assertEquals("已生成的部分正文", read(target));
+        assertEquals(null, service.applyChange(change));
+    }
+
+    @Test(expected = java.io.IOException.class) public void neverOverwritesDivergentNewFile() throws Exception {
+        File target = temporaryFolder.newFile("conflict.md");
+        Files.write(target.toPath(), "用户已有内容".getBytes(StandardCharsets.UTF_8));
+        AiFileChange change = new AiFileChange();
+        change.setTargetFile(target); change.setPath("conflict.md");
+        change.setNewFile(true); change.setNewContent("部分正文");
+        try { backupService().applyChange(change); }
+        finally { assertEquals("用户已有内容", read(target)); }
+    }
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
