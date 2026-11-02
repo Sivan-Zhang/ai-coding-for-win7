@@ -182,6 +182,12 @@ public final class UiReleaseSmoke {
                     messages.get(0).setSelectedPaths(Arrays.asList("src/deep/reference.java", "docs/reference.md"));
                     call(frame[0], "updateConversationArea", new Class<?>[0]);
                     JTextPane timeline = (JTextPane) field(frame[0], "conversationArea");
+                    int initialFont=javax.swing.text.StyleConstants.getFontSize(timeline.getStyledDocument().getCharacterElement(0).getAttributes());
+                    timeline.dispatchEvent(new java.awt.event.MouseWheelEvent(timeline,java.awt.event.MouseEvent.MOUSE_WHEEL,System.currentTimeMillis(),java.awt.event.InputEvent.CTRL_DOWN_MASK,20,20,0,false,java.awt.event.MouseWheelEvent.WHEEL_UNIT_SCROLL,3,-1));
+                    if(((ConversationTextPane)timeline).zoom<=1)throw new AssertionError("Ctrl+wheel did not zoom conversation");
+                    if(javax.swing.text.StyleConstants.getFontSize(timeline.getStyledDocument().getCharacterElement(0).getAttributes())<=initialFont)throw new AssertionError("Conversation font did not increase");
+                    if(((ConversationTextPane)field(frame[0],"databaseConversationArea")).zoom!=1)throw new AssertionError("Local zoom changed the other mode");
+                    ((ConversationTextPane)timeline).zoom=1;call(frame[0],"updateConversationArea",new Class<?>[0]);
                     if (timeline.getText().contains("src/deep/reference.java")) throw new AssertionError("Reference paths should be collapsed");
                     clickReferenceToggle(timeline);
                     if (!timeline.getText().contains("src/deep/reference.java")) throw new AssertionError("Reference paths did not expand");

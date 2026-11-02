@@ -211,13 +211,13 @@ public final class MessageAttachmentTray extends JPanel {
     public TransferHandler handler(final TransferHandler textHandler) {
         return new TransferHandler() {
             private boolean attachment(TransferSupport support) {
-                return support.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || support.isDataFlavorSupported(DataFlavor.imageFlavor);
+                return attachmentFlavors(support.getDataFlavors());
             }
             public boolean canImport(TransferSupport support) {
                 return attachment(support) ? !busy && !importing : textHandler != null && textHandler.canImport(support);
             }
             public boolean canImport(JComponent component, DataFlavor[] flavors) {
-                for (DataFlavor flavor : flavors) if (DataFlavor.javaFileListFlavor.equals(flavor) || DataFlavor.imageFlavor.equals(flavor)) return !busy && !importing;
+                if (attachmentFlavors(flavors)) return !busy && !importing;
                 return textHandler != null && textHandler.canImport(component, flavors);
             }
             public boolean importData(JComponent component, Transferable transferable) {
@@ -239,5 +239,16 @@ public final class MessageAttachmentTray extends JPanel {
             }
             public int getSourceActions(JComponent c) { return textHandler == null ? NONE : textHandler.getSourceActions(c); }
         };
+    }
+    private static boolean attachmentFlavors(DataFlavor[] flavors) {
+        boolean image=false,text=false;
+        for(DataFlavor flavor:flavors){
+            if(DataFlavor.javaFileListFlavor.equals(flavor))return true;
+            if(DataFlavor.imageFlavor.equals(flavor))image=true;
+            if(DataFlavor.stringFlavor.equals(flavor)||flavor.isFlavorTextType())text=true;
+        }
+        // Office publishes a bitmap alongside its text/table representation.
+        // Only a pure image should be interpreted as a screenshot attachment.
+        return image&&!text;
     }
 }

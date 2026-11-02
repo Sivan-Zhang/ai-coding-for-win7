@@ -39,6 +39,7 @@ public class SettingsDialog extends JDialog {
     private final JTextField maxTokensField = new JTextField(8);
     private final JTextField agentTurnsField = new JTextField(8);
     private final JCheckBox thinkingEnabledBox = new JCheckBox("默认开启模型思考");
+    private final JCheckBox autoActionsBox=new JCheckBox("自动批准文件操作、命令和网页访问（可信项目）");
     private final JComboBox<String> thinkingFormatBox = new JComboBox<String>(new String[]{
             "Qwen / vLLM（chat_template_kwargs）", "顶层 enable_thinking", "thinking.type", "reasoning_effort", "自定义 JSON"});
     private final javax.swing.JTextArea thinkingTemplateArea = new javax.swing.JTextArea(3, 34);
@@ -74,6 +75,11 @@ public class SettingsDialog extends JDialog {
         addRow(commonForm, row++, "API Key", apiKeyField);
         addRow(commonForm, row++, "模型名称", modelField);
         int advancedRow = 0;
+        autoActionsBox.setToolTipText("关闭时逐项确认删除、移动和命令。开启不等于系统沙箱；命令可拥有当前用户的权限。数据库权限独立。");
+        autoActionsBox.addActionListener(e->{if(autoActionsBox.isSelected()&&JOptionPane.showConfirmDialog(this,
+                "开启后不再逐项确认项目文件操作、网页访问和终端命令。命令可运行脚本、访问网络，并具有当前 Windows 用户权限。\n这不是操作系统沙箱，仅在可信项目使用；数据库写入仍单独确认。是否开启？",
+                "自动执行授权",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)!=JOptionPane.YES_OPTION)autoActionsBox.setSelected(false);});
+        addRow(advancedPanel,advancedRow++,"Agent 操作授权",autoActionsBox);
         addRow(advancedPanel, advancedRow++, "思考参数格式", thinkingFormatBox);
         thinkingTemplateArea.setLineWrap(true);
         thinkingTemplateArea.setToolTipText("自定义参数用 ${enabled} 表示开关；例如 {\"chat_template_kwargs\":{\"enable_thinking\":${enabled}}}");
@@ -242,6 +248,7 @@ public class SettingsDialog extends JDialog {
         maxTokensField.setText(String.valueOf(config.getMaxTokens()));
         agentTurnsField.setText(String.valueOf(config.getAgentMaxTurns()));
         thinkingEnabledBox.setSelected(config.isThinkingEnabled());
+        autoActionsBox.setSelected(config.isAutoApproveAgentActions());
         for (int i = 0; i < THINKING_FORMATS.length; i++)
             if (THINKING_FORMATS[i].equals(config.getThinkingParameterFormat())) thinkingFormatBox.setSelectedIndex(i);
         thinkingTemplateArea.setText(config.getThinkingCustomTemplate());
@@ -300,7 +307,7 @@ public class SettingsDialog extends JDialog {
                 readSvnClientExecutablePath()
         ).withThinking(thinkingEnabledBox.isSelected(), format, template)
                 .withContextBudget(parsePositiveInt(contextTokensField.getText(), "总上下文 Token"),
-                        parsePositiveInt(modelWindowField.getText(), "模型窗口 Token"), autoModelWindowBox.isSelected());
+                        parsePositiveInt(modelWindowField.getText(), "模型窗口 Token"), autoModelWindowBox.isSelected()).withDatabaseRole(config.getDatabaseRole()).withAutoApproveAgentActions(autoActionsBox.isSelected());
     }
 
     private String uiScaleLabel(int value) {

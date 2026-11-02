@@ -50,6 +50,7 @@ public class DatabaseSettingsDialog extends JDialog {
     private final JComboBox<String> oracleTargetModeBox = new JComboBox<String>(new String[]{"服务名", "SID"});
     private final JTextField usernameField = new JTextField(20);
     private final JPasswordField passwordField = new JPasswordField(20);
+    private final JComboBox<String> roleBox = new JComboBox<String>(new String[]{"Normal（default）", "SYSDBA", "SYSOPER"});
     private final JTextField schemaField = new JTextField(20);
     private final JTextField jdbcUrlField = new JTextField(34);
     // Persisted internally for DatabaseQueryService. Known database types never expose the class name for editing.
@@ -108,6 +109,8 @@ public class DatabaseSettingsDialog extends JDialog {
         addRow(form, row++, targetLabel, targetPanel);
         addRow(form, row++, "用户名", usernameField);
         addRow(form, row++, "密码", passwordField);
+        addRow(form, row++, "连接角色", roleBox);
+        roleBox.setToolTipText("Oracle 管理角色；Normal 为默认。SYSDBA 权限很高，业务查询建议使用普通只读账号。角色不取消软件的写入确认。");
         addRow(form, row++, "JDBC 连接预览", jdbcUrlField);
 
         advancedPanel.setBorder(BorderFactory.createCompoundBorder(
@@ -284,6 +287,10 @@ public class DatabaseSettingsDialog extends JDialog {
         portField.getDocument().addDocumentListener(listener);
         targetField.getDocument().addDocumentListener(listener);
         connectionOptionsField.getDocument().addDocumentListener(listener);
+        jdbcUrlField.getDocument().addDocumentListener(new DocumentListener(){
+            private void updateRole(){roleBox.setEnabled(jdbcUrlField.getText().trim().startsWith("jdbc:oracle:"));}
+            public void insertUpdate(DocumentEvent e){updateRole();}public void removeUpdate(DocumentEvent e){updateRole();}public void changedUpdate(DocumentEvent e){updateRole();}
+        });
     }
 
     private void addRow(JPanel form, int row, String label, java.awt.Component field) {
@@ -320,6 +327,7 @@ public class DatabaseSettingsDialog extends JDialog {
         targetField.setText(profile.getTarget());
         oracleTargetModeBox.setSelectedIndex(profile.isOracleSid() ? 1 : 0);
         usernameField.setText(value.getDatabaseUsername());
+        roleBox.setSelectedIndex("SYSDBA".equals(value.getDatabaseRole())?1:"SYSOPER".equals(value.getDatabaseRole())?2:0);
         passwordField.setText(value.getDatabasePassword());
         schemaField.setText(profile.getType() != DatabaseConnectionProfile.Type.H2_DEMO
                 && "PUBLIC".equalsIgnoreCase(value.getDatabaseSchema()) ? "" : value.getDatabaseSchema());
@@ -336,6 +344,7 @@ public class DatabaseSettingsDialog extends JDialog {
     private void updateFieldsForType(boolean applyDefaults) {
         DatabaseConnectionProfile.Type type = selectedType();
         boolean oracle = isOracle(type);
+        roleBox.setEnabled(oracle || (type == DatabaseConnectionProfile.Type.CUSTOM && jdbcUrlField.getText().trim().startsWith("jdbc:oracle:")));
         boolean ordinary = oracle || type == DatabaseConnectionProfile.Type.DAMENG_8;
         boolean custom = type == DatabaseConnectionProfile.Type.CUSTOM;
         hostField.setEnabled(ordinary);
@@ -503,7 +512,8 @@ public class DatabaseSettingsDialog extends JDialog {
                 config.getMaxContextChars(), config.getCodingConventionDocumentPath(), config.getUiScalePercent(),
                 type.name(), config.getDigitalGenericTemplateSvnUrl(), config.getSvnClientExecutablePath())
                 .withThinking(config.isThinkingEnabled(), config.getThinkingParameterFormat(), config.getThinkingCustomTemplate())
-                .withContextBudget(config.getContextWindowTokens(), config.getModelWindowTokens(), config.isAutoDetectModelWindow());
+                .withContextBudget(config.getContextWindowTokens(), config.getModelWindowTokens(), config.isAutoDetectModelWindow())
+                .withDatabaseRole(url.startsWith("jdbc:oracle:")?(roleBox.getSelectedIndex()==1?"SYSDBA":roleBox.getSelectedIndex()==2?"SYSOPER":"NORMAL"):"NORMAL").withAutoApproveAgentActions(config.isAutoApproveAgentActions());
     }
 
     private void validateConnection(DatabaseConnectionProfile.Type type, String url, String driverClass) {

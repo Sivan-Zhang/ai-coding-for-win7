@@ -891,7 +891,8 @@ public class OpenAiCompatibleClientTest {
         assertTrue(requestBody.get().contains("runCommand"));
         assertTrue(requestBody.get().contains("startCommand"));
         assertTrue(requestBody.get().contains("外部终端"));
-        assertFalse(requestBody.get().contains("writeCommandInput"));
+        assertTrue(requestBody.get().contains("writeCommandInput"));
+        assertTrue(requestBody.get().contains("startInteractiveCommand"));
         assertTrue(requestBody.get().contains("tree output"));
     }
 

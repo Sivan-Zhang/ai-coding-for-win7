@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-set "APP_JAR=target\ai-coding-for-win7-1.3.7.jar"
+set "APP_JAR=target\ai-coding-for-win7-1.8.1.jar"
 if not exist "%APP_JAR%" (
   echo Cannot find %APP_JAR%.
   echo Run mvn clean package first.

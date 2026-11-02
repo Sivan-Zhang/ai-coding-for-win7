@@ -91,7 +91,10 @@ public final class AgentRuntime {
     private List<SelectedFile> readVisualFiles(List<String> paths) throws IOException {
         List<String> images = new ArrayList<String>();
         if (paths != null) for (String path : paths) {
-            if (path != null && path.toLowerCase(java.util.Locale.ENGLISH).matches(".*\\.(png|jpe?g|gif|bmp|webp|pdf)$")) images.add(path);
+            if (path != null && path.toLowerCase(java.util.Locale.ENGLISH).matches(".*\\.(png|jpe?g|gif|bmp|webp|pdf)$")) {
+                if(path.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")){if(images.isEmpty())images.add(path);break;}
+                images.add(path);if(images.size()>=2)break;
+            }
         }
         return images.isEmpty() ? new ArrayList<SelectedFile>() : fileReader.read(images, false);
     }
@@ -123,12 +126,16 @@ public final class AgentRuntime {
         final StringBuilder observations = new StringBuilder();
         observations.append("Intent: ").append(intentName).append('\n');
         List<String> hints = selectedPathHints == null ? new ArrayList<String>() : selectedPathHints;
-        List<SelectedFile> visualFiles = readVisualFiles(hints);
+        toolRegistry.setReferencePaths(hints);
+        Set<String> referenceSet=new java.util.HashSet<String>(hints),visitedReferences=new java.util.HashSet<String>();
+        List<SelectedFile> visualFiles = hints.size()<=2?readVisualFiles(hints):new ArrayList<SelectedFile>();
         client.setVisualAttachments(visualFiles);
         String agentRequirement = requirement;
+        boolean officeTask=com.company.aicoding.office.OfficeTools.isOfficeRequest(requirement)||(conversationContext!=null&&conversationContext.contains("用户选择办公模板："));
+        if(officeTask)intentName="inspect";
         com.company.aicoding.ai.LongDocumentGenerator.ResumeTask resume =
                 com.company.aicoding.ai.LongDocumentGenerator.findResumeTask(projectRoot, requirement, hints);
-        if (resume != null && com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) == 0) {
+        if (!officeTask && resume != null && com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) == 0) {
             String path = projectRoot.getCanonicalFile().toURI().relativize(resume.target.toURI()).getPath();
             progress(listener, "已找到未完成文档 " + path + "，继续已保存的增量草稿。");
             java.util.List<SelectedFile> files = fileReader.read(java.util.Collections.singletonList(path), true);
@@ -136,7 +143,7 @@ public final class AgentRuntime {
                     conversationContext + "\n用户本次追加要求：" + requirement,
                     steps, trace, listener), steps, trace);
         }
-        if (com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) > 0
+        if (!officeTask && com.company.aicoding.ai.LongDocumentGenerator.requestedLength(requirement) > 0
                 && !requirement.matches("(?s).*(修改|修复|重构).*")) {
             List<String> documentPaths = inferStandaloneCreationPaths(requirement);
             if (documentPaths.size() == 1 && documentPaths.get(0).matches("(?i).*\\.(md|txt)$")) {
@@ -165,7 +172,7 @@ public final class AgentRuntime {
                         steps, trace, listener), steps, trace);
             }
         }
-        boolean standaloneCreation = isStandaloneCreationRequest(requirement);
+        boolean standaloneCreation = !officeTask && isStandaloneCreationRequest(requirement);
         if (standaloneCreation) {
             agentRequirement += "\n\n这是一个独立的新建任务，不是在修改现有项目。"
                     + "除非用户明确要求参考现有文件，否则不要先扫描、搜索或读取项目目录；"
@@ -195,7 +202,10 @@ public final class AgentRuntime {
         AutoModifyTargetResolver targetResolver = new AutoModifyTargetResolver();
         Set<String> observedModifyPaths = new LinkedHashSet<String>();
         Set<String> executedActionKeys = new LinkedHashSet<String>();
+        int repeated=0;
         boolean commandResultObserved = false;
+        boolean operationAttempted=false,executionDenied=false;
+        boolean requiresFileOperation=AgentIntentResolver.isFileOperationRequest(requirement);
         boolean hasProjectEvidence = false;
         boolean needsProjectEvidence = !"execute".equals(intentName) && requiresProjectEvidence(requirement);
         int maxTurns = "execute".equals(intentName)
@@ -203,21 +213,27 @@ public final class AgentRuntime {
 
         for (int turn = 1; turn <= maxTurns; turn++) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("任务已中断");
-            progress(listener, "正在规划下一步...");
+            progress(listener, "第"+turn+"/"+maxTurns+"轮 · 等待模型规划下一步");
+            long modelStarted=System.nanoTime();
             AgentAction action = client.decideAgentAction(session, agentRequirement, conversationContext,
                     observations.toString() + "\n\n可用工具：\n" + toolRegistry.describeForPrompt());
+            addStep(steps,trace,turn,"modelTiming","模型返回耗时 "+((System.nanoTime()-modelStarted)/1000000)+" 毫秒；"+client.getLastContextStatus());
             String actionName = action == null || action.getAction() == null ? "" : action.getAction().trim();
             String decisionSource = action != null && action.isNativeToolCall() ? "原生工具调用" : "JSON 兼容调用";
 
             if ("finish".equals(actionName)) {
-                if (needsProjectEvidence && !hasProjectEvidence) {
+                if (needsProjectEvidence && !hasProjectEvidence&&!operationAttempted&&!executionDenied) {
                     String feedback = "用户的问题需要依据当前项目作答，但尚未读取、搜索或查看任何项目内容。"
                             + "请先选择最小且相关的项目工具，再根据实际结果回答；不要凭目录名或猜测作答。";
                     client.recordAgentFeedback(session, feedback);
                     addStep(steps, trace, turn, "finishRejectedNoEvidence", feedback);
                     continue;
                 }
-                if ("execute".equals(intentName) && !commandResultObserved) {
+                if(requiresFileOperation&&!operationAttempted){
+                    String feedback="这是用户请求的文件操作。请使用 deleteFile/moveFile/copyFile/restoreFile 工具，由客户端进行权限确认或拒绝；不能未经尝试就声称不具备能力。";
+                    client.recordAgentFeedback(session,feedback);addStep(steps,trace,turn,"fileOperationNotAttempted",feedback);continue;
+                }
+                if ("execute".equals(intentName) && !commandResultObserved&&!executionDenied&&!operationAttempted) {
                     String feedback = "执行任务必须先获得一次真实命令状态，不能只返回普通回答。"
                             + "请调用 runCommand/startCommand；若用户拒绝、工具失败或只得到打开窗口提示，不构成执行证据。";
                     client.recordAgentFeedback(session, feedback);
@@ -237,6 +253,7 @@ public final class AgentRuntime {
                 String message = action.getMessage();
                 if (message != null && message.trim().length() > 0) {
                     addStep(steps, trace, turn, "finish", "完成回答");
+                    if(hints.size()>2&&requirement.matches("(?s).*(所有|全部|通读|逐个|每个).*"))message+="\n\n参考范围：共"+hints.size()+"个候选文件，本轮访问"+visitedReferences.size()+"个（可能仅部分内容），不能视为已完整阅读全部文档。";
                     return new Result(message, null, steps, trace);
                 }
                 addStep(steps, trace, turn, "finishRejectedEmptyMessage", "finish 没有返回可显示的回答");
@@ -245,6 +262,11 @@ public final class AgentRuntime {
 
             if (action == null) {
                 throw new IOException("模型没有返回有效的 Agent action");
+            }
+            if (("modifyFiles".equals(actionName) || "createFiles".equals(actionName))
+                    && action.getPaths().toString().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(docx|xlsx|pptx).*")) {
+                String feedback="办公二进制文件请使用enableTools(query=office)，再officeRead/officeWrite操作，不可使用代码修改工具。";
+                client.recordAgentToolResult(session,action,feedback);observations.append('\n').append(feedback);continue;
             }
             if ("modifyFiles".equals(actionName) || "createFiles".equals(actionName)) {
                 if ("execute".equals(intentName)) {
@@ -272,23 +294,42 @@ public final class AgentRuntime {
             }
 
             String actionKey = actionKey(action);
-            if (shouldDeduplicate(actionName) && !executedActionKeys.add(actionKey)) {
+            boolean visualRead="readFiles".equals(actionName)&&action.getPaths().toString().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(png|jpe?g|gif|bmp|webp|pdf).*" );
+            if (shouldDeduplicate(actionName) && !visualRead && !executedActionKeys.add(actionKey)) {
                 String repeat = "重复工具调用已跳过：" + actionName;
+                observations.append('\n').append(repeat).append("。若已读取充分，请直接回答；需要回查或读取后文时，请明确调整查询或行范围。");
                 client.recordAgentToolResult(session, action, repeat);
                 addStep(steps, trace, turn, "skipRepeatedAction", repeat);
+                if(++repeated>=3)return new Result("连续三次重复读取且没有新进展，已停止空转。请缩小目标或补充线索。\n"+
+                        client.summarizeAgentObservationsStream(requirement,conversationContext,observations.toString(),null),null,steps,trace);
                 continue;
             }
-            progress(listener, "正在" + displayAction(actionName) + "...");
+            repeated=0;
+            progress(listener, "第"+turn+"/"+maxTurns+"轮 · 正在" + displayAction(actionName)+" · "+
+                    brief(action.getPaths().isEmpty()?action.getQuery():action.getPaths().toString()));
+            long toolStarted=System.nanoTime();
             String result;
             try {
-                result = toolExecutor.execute(action);
-                if ("runCommand".equals(actionName) || "startCommand".equals(actionName)
+                if(actionName.matches("(?:deleteFile|moveFile|copyFile|restoreFile|createDirectory)"))operationAttempted=true;
+                result = "enableTools".equals(actionName)?client.enableAgentTools(session,action.getQuery()):toolExecutor.execute(action);
+                if(result.contains("用户拒绝")||result.contains("用户未授权"))executionDenied=true;
+                if(actionName.matches("(?:deleteFile|moveFile|copyFile|restoreFile|createDirectory)")&&(result.startsWith("操作已完成")||result.startsWith("已恢复")||result.startsWith("已创建"))){hasProjectEvidence=true;commandResultObserved=true;}
+                if ("runCommand".equals(actionName) || "startCommand".equals(actionName)||"startInteractiveCommand".equals(actionName)
                         || "readCommandOutput".equals(actionName)) {
                     commandResultObserved = commandResultObserved || hasVerifiedCommandState(result);
                 }
             } catch (Exception ex) {
                 result = "工具执行失败：" + safe(ex.getMessage());
             }
+            if(visualRead)result+="\n视觉参考按次最多载入2张图片或1份PDF的前几页，其他未载入；此前工具读取的图片不持续累积，需要时重新 readFiles。";
+            if(actionName.matches("(?:readFiles|readFileRange|readAroundText|readSymbol|fileOutline)")&&!result.startsWith("工具执行失败")){
+                for(String path:action.getPaths())if(referenceSet.contains(path)&&!result.contains("SKIP "+path)&&!result.contains("READ_FAILED "+path))visitedReferences.add(path);
+                if(!hints.isEmpty())result+="\n参考资料已访问 "+visitedReferences.size()+" / "+hints.size()+" 个（含部分读取，不等于全部正文已读）。";
+            }
+            progress(listener,"第"+turn+"轮 · "+displayAction(actionName)+"返回，耗时"+((System.nanoTime()-toolStarted)/1000000)+"毫秒 · "+brief(result));
+            result=boundedResult(result,action);
+            if(actionName.matches("(?:deleteFile|moveFile|copyFile|restoreFile|createDirectory|runCommand|startCommand|startInteractiveCommand|writeCommandInput|officeWrite)"))executedActionKeys.clear();
+            if(actionName.equals("officeRead")||actionName.equals("officeWrite"))hasProjectEvidence=true;
             observations.append("\n--- turn ").append(turn).append(" action=").append(actionName)
                     .append(" ---\n").append(result);
             client.recordAgentToolResult(session, action, result);
@@ -296,6 +337,7 @@ public final class AgentRuntime {
                 try {
                     List<SelectedFile> readImages = readVisualFiles(action.getPaths());
                     client.attachVisualFiles(session, readImages);
+                    if(!readImages.isEmpty())visualFiles.clear();
                     for (SelectedFile image : readImages) {
                         boolean exists = false;
                         for (SelectedFile prior : visualFiles) {
@@ -364,11 +406,23 @@ public final class AgentRuntime {
     }
 
     private boolean shouldDeduplicate(String action) {
-        return action != null && (action.startsWith("read") || "findFiles".equals(action)
+        return action != null && ((!"readCommandOutput".equals(action)&&action.startsWith("read")) || "findFiles".equals(action)
                 || "searchText".equals(action) || "fileOutline".equals(action)
                 || "projectSummary".equals(action) || "listProjectTree".equals(action));
     }
 
+    private String brief(String text){if(text==null)return "";String value=text.replace('\n',' ');return value.substring(0,Math.min(140,value.length()));}
+    private String boundedResult(String value,AgentAction action)throws IOException{
+        int limit=Math.max(1600,Math.min(6000,config.getContextWindowTokens()/4));if(value.length()<=limit)return value;
+        java.nio.file.Path directory=projectRoot.getCanonicalFile().toPath().resolve(".codewise-tool-cache");
+        if(java.nio.file.Files.isSymbolicLink(directory)||!directory.toFile().getCanonicalFile().toPath().startsWith(projectRoot.getCanonicalFile().toPath()))return value.substring(0,limit)+"\n[工具结果过长，缓存路径异常；请缩小查询或按行重读原文件]";
+        java.nio.file.Files.createDirectories(directory);String name=java.util.UUID.randomUUID()+".txt";
+        java.nio.file.Files.write(directory.resolve(name),value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if("readFileRange".equals(action.getAction())){
+            int cut=value.lastIndexOf('\n',limit);if(cut>0){String prefix=value.substring(0,cut);java.util.regex.Matcher rows=java.util.regex.Pattern.compile("(?m)^(\\d+): ").matcher(prefix);int last=0;while(rows.find())last=Integer.parseInt(rows.group(1));if(last>0)return prefix+"\nNEXT_LINE="+(last+1)+"，外层预算仅发送到第"+last+"行，请从下一行继续读取原文件，不要按原请求结束行跳过未发送内容。\n[完整本次结果缓存：.codewise-tool-cache/"+name+"]";}
+        }
+        return value.substring(0,limit)+"\n[仅展示前部；完整工具结果位于 .codewise-tool-cache/"+name+"，可 readFileRange 继续读取，不能视为已读完]";
+    }
     private boolean hasVerifiedCommandState(String result) {
         if (result == null) {
             return false;
@@ -422,7 +476,7 @@ public final class AgentRuntime {
         StringBuilder result = new StringBuilder();
         int count = 0;
         for (String path : ordered) {
-            if (count >= 40 || result.length() + path.length() > 8000) break;
+            if (count >= 16 || result.length() + path.length() > 2200) break;
             result.append(path).append('\n'); count++;
         }
         if (count < paths.size()) result.append("[共选中").append(paths.size()).append("个文件，仅列出")
@@ -466,6 +520,17 @@ public final class AgentRuntime {
     }
 
     private String displayAction(String action) {
+        if("runCommand".equals(action)||"startCommand".equals(action)||"startInteractiveCommand".equals(action))return "执行终端命令";
+        if("readCommandOutput".equals(action))return "等待命令输出";
+        if("writeCommandInput".equals(action))return "向程序发送输入";
+        if("fetchWebPage".equals(action))return "读取网页正文";
+        if("listReferences".equals(action))return "检索勾选的参考文件";
+        if("environmentInfo".equals(action))return "探测开发环境";
+        if("deleteFile".equals(action))return "执行可恢复删除（可能等待授权）";
+        if("moveFile".equals(action))return "移动或重命名文件（可能等待授权）";
+        if("copyFile".equals(action))return "复制文件（可能等待授权）";
+        if("readFileRange".equals(action))return "按行读取文件";
+        if("fileOutline".equals(action))return "读取文件大纲";
         if ("createFiles".equals(action)) return "创建新文件预览";
         if ("modifyFiles".equals(action)) return "生成修改预览";
         if ("readFiles".equals(action)) return "读取相关文件";

@@ -7,8 +7,8 @@ $ErrorActionPreference = "Stop"
 
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $dist = Join-Path $root "dist"
-$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-for-win7-1.3.7.jar")
-$distJar = Join-Path $dist "ai-coding-for-win7-1.3.7.jar"
+$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-for-win7-1.8.1.jar")
+$distJar = Join-Path $dist "ai-coding-for-win7-1.8.1.jar"
 $portableJar = Join-Path $dist "ai-coding-for-win7.jar"
 $logs = Join-Path $dist "logs"
 $bundledJre = Join-Path $root "jre8"

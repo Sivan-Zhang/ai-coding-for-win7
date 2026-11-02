@@ -19,7 +19,13 @@ final class CodeSyntax {
     static final Color NUMBER = new Color(9, 134, 88);
     static final Color ANNOTATION = new Color(175, 0, 219);
     static String language(String path) {
-        String ext = path.toLowerCase(Locale.ROOT).replaceAll("^.*\\.", "");
+        String ext = (path==null?"":path).toLowerCase(Locale.ROOT).replaceAll("^.*\\.", "");
+        if(ext.equals("javascript"))ext="js";
+        if(ext.equals("typescript"))ext="ts";
+        if(ext.equals("python"))ext="py";
+        if(ext.equals("c++"))ext="cpp";
+        if(ext.equals("csharp")||ext.equals("c#"))ext="cs";
+        if(ext.equals("bash")||ext.equals("shell"))ext="sh";
         if (Arrays.asList("html", "htm", "vue").contains(ext)) return "text/html";
         if (Arrays.asList("xml", "svg", "xhtml", "pom").contains(ext)) return "text/xml";
         if (Arrays.asList("js", "jsx", "ts", "tsx").contains(ext)) return "text/javascript";
@@ -35,14 +41,20 @@ final class CodeSyntax {
     }
     static void apply(StyledDocument doc, String text, String path) {
         TokenMaker lexer = TokenMakerFactory.getDefaultInstance().getTokenMaker(language(path));
-        int state = TokenTypes.NULL, offset = 0, depth = 0;
+        int state = TokenTypes.NULL, oldState=TokenTypes.NULL, offset = 0;
+        String language=language(path);
+        SimpleAttributeSet base=new SimpleAttributeSet();StyleConstants.setForeground(base,DEFAULT);
+        doc.setCharacterAttributes(0,text.length(),base,false);
         for (String line : text.split("\n", -1)) {
             // Diff prefixes are presentation, not source code.
-            java.util.regex.Matcher p = java.util.regex.Pattern.compile("^\\s*\\d+  [-+ ] ").matcher(line);
+            java.util.regex.Matcher p = java.util.regex.Pattern.compile("^\\s*\\d+  ([-+ ]) ").matcher(line);
             int prefix = p.find() ? p.end() : 0;
+            boolean deleted=prefix>0&&"-".equals(p.group(1));
+            boolean context=prefix>0&&" ".equals(p.group(1));
+            int lineState=deleted?oldState:state;
             String code = line.substring(prefix);
             Segment segment = new Segment(code.toCharArray(), 0, code.length());
-            org.fife.ui.rsyntaxtextarea.Token token = lexer.getTokenList(segment, state, offset + prefix);
+            org.fife.ui.rsyntaxtextarea.Token token = lexer.getTokenList(segment, lineState, offset + prefix);
             List<org.fife.ui.rsyntaxtextarea.Token> tokens = new ArrayList<org.fife.ui.rsyntaxtextarea.Token>();
             for (org.fife.ui.rsyntaxtextarea.Token current = token;
                  current != null && current.isPaintable(); current = current.getNextToken()) {
@@ -50,20 +62,16 @@ final class CodeSyntax {
             }
             for (int index = 0; index < tokens.size(); index++) {
                 token = tokens.get(index);
-                Color color = color(token, tokens, index, "text/java".equals(language(path)));
-                String value = token.getLexeme();
-                if (token.getType() == TokenTypes.SEPARATOR && value.length() == 1 && "{}()[]".contains(value)) {
-                    if ("})]".contains(value)) depth = Math.max(0, depth - 1);
-                    color = new Color[]{new Color(142,91,0), new Color(130,55,170), new Color(0,117,150)}[depth % 3];
-                    if ("{([".contains(value)) depth++;
-                }
+                Color color = color(token, tokens, index, "text/java".equals(language));
                 if (color != null) {
                     SimpleAttributeSet a = new SimpleAttributeSet();
                     StyleConstants.setForeground(a, color);
                     doc.setCharacterAttributes(token.getOffset(), token.length(), a, false);
                 }
             }
-            state = lexer.getLastTokenTypeOnLine(segment, state);
+            int nextState=lexer.getLastTokenTypeOnLine(segment,lineState);
+            if(deleted)oldState=nextState;
+            else {state=nextState;if(context)oldState=lexer.getLastTokenTypeOnLine(segment,oldState);}
             offset += line.length() + 1;
         }
     }
@@ -80,7 +88,7 @@ final class CodeSyntax {
             case TokenTypes.RESERVED_WORD:
             case TokenTypes.RESERVED_WORD_2:
             case TokenTypes.LITERAL_BOOLEAN: return KEYWORD;
-            case TokenTypes.DATA_TYPE: return TYPE;
+            case TokenTypes.DATA_TYPE: return KEYWORD;
             case TokenTypes.FUNCTION:
                 String function = token.getLexeme();
                 return java && function.length() > 0 && Character.isUpperCase(function.charAt(0)) ? TYPE : METHOD;
@@ -93,15 +101,16 @@ final class CodeSyntax {
             case TokenTypes.MARKUP_TAG_ATTRIBUTE: return new Color(0,95,145);
             case TokenTypes.IDENTIFIER:
                 String s = token.getLexeme();
-                if (!java) return !s.isEmpty() && Character.isUpperCase(s.charAt(0)) ? TYPE : VARIABLE;
+                if (!java) return null; // Lexical identifiers are not necessarily types or fields.
                 // Java's lexical token maker intentionally does not attempt semantic
                 // classification.  Add the stable distinctions an editor can infer
                 // without compiling: TypeName, methodCall(...), and variables/fields.
                 org.fife.ui.rsyntaxtextarea.Token next = significant(tokens, index, 1);
-                if (next != null && "(".equals(next.getLexeme())) return METHOD;
                 org.fife.ui.rsyntaxtextarea.Token previous = significant(tokens, index, -1);
                 if (previous != null && "@".equals(previous.getLexeme())) return ANNOTATION;
+                if(s.matches("[A-Z][A-Z0-9_]+"))return VARIABLE; // Constants are not class names.
                 if (!s.isEmpty() && Character.isUpperCase(s.charAt(0))) return TYPE;
+                if (next != null && "(".equals(next.getLexeme())) return METHOD;
                 return VARIABLE;
             default: return null;
         }

@@ -15,14 +15,14 @@ These files are deliberately not committed to the public repository:
 ```bat
 mvn clean package
 package-dist.bat -SkipBuild
-powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.3.7 -ZigPath C:\\tools\\zig\\zig.exe
+powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.8.1 -ZigPath C:\\tools\\zig\\zig.exe
 ```
 
 Output:
 
 ```text
-release\\ai-coding-for-win7-1.3.7-Win7-x64-portable.exe
-release\\ai-coding-for-win7-1.3.7-Win7-x64-portable.exe.sha256
+release\\ai-coding-for-win7-1.8.1-Win7-x64-portable.exe
+release\\ai-coding-for-win7-1.8.1-Win7-x64-portable.exe.sha256
 ```
 
 ## Verification

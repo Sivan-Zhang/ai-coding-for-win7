@@ -11,7 +11,12 @@ public final class ProjectPaths {
         if (path == null) {
             return "";
         }
-        String normalized = path.trim().replace('\\', '/');
+        String normalized = path.trim();
+        while(normalized.length()>1&&((normalized.startsWith("`")&&normalized.endsWith("`"))
+                ||(normalized.startsWith("\"")&&normalized.endsWith("\""))
+                ||(normalized.startsWith("'")&&normalized.endsWith("'"))))
+            normalized=normalized.substring(1,normalized.length()-1).trim();
+        normalized=normalized.replace('\\', '/');
         while (normalized.startsWith("./")) {
             normalized = normalized.substring(2);
         }
@@ -29,7 +34,7 @@ public final class ProjectPaths {
         if (normalized.length() == 0) {
             throw new IOException("路径不能为空。");
         }
-        if (normalized.indexOf('\u0000') >= 0 || normalized.indexOf('\r') >= 0 || normalized.indexOf('\n') >= 0) {
+        if (normalized.matches("(?s).*[\\x00-\\x1f\\x7f].*")) {
             throw new IOException("路径包含不可用的控制字符。");
         }
         if (normalized.startsWith("/") || normalized.startsWith("\\")
@@ -50,6 +55,8 @@ public final class ProjectPaths {
             if ("..".equals(part)) {
                 throw new IOException("路径不能包含上级目录：" + abbreviate(normalized));
             }
+            if(part.endsWith(".")||part.endsWith(" ")||part.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?"))
+                throw new IOException("路径包含 Windows 保留名称或不明确的结尾："+abbreviate(normalized));
             if (safe.length() > 0) {
                 safe.append('/');
             }

@@ -2,7 +2,6 @@ package com.company.aicoding;
 
 import com.company.aicoding.config.AppConfig;
 import com.company.aicoding.ui.MainFrame;
-import com.company.aicoding.ui.SplashWindow;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -30,11 +29,8 @@ public class AiCodingClientApp {
                 }
 
                 MainFrame frame = new MainFrame(startupConfig);
-                SplashWindow splash = SplashWindow.showOver(frame);
+                frame.showLoginPage();
                 frame.setVisible(true);
-                if (splash != null) {
-                    splash.closeAfter(SplashWindow.DISPLAY_MILLIS, null);
-                }
             }
         });
     }

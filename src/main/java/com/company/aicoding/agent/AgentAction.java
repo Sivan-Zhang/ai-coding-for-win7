@@ -6,7 +6,11 @@ import java.util.List;
 public class AgentAction {
     private String action;
     private List<String> paths = new ArrayList<String>();
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=QueryDeserializer.class)
     private String query;
+    public static final class QueryDeserializer extends com.fasterxml.jackson.databind.JsonDeserializer<String>{
+        public String deserialize(com.fasterxml.jackson.core.JsonParser parser,com.fasterxml.jackson.databind.DeserializationContext context)throws java.io.IOException{if(parser.currentToken()==com.fasterxml.jackson.core.JsonToken.START_OBJECT||parser.currentToken()==com.fasterxml.jackson.core.JsonToken.START_ARRAY)return parser.readValueAsTree().toString();return parser.getValueAsString();}
+    }
     private String pattern;
     private Integer startLine;
     private Integer endLine;

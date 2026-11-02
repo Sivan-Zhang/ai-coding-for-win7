@@ -13,7 +13,7 @@ public class ProjectScanner {
     private static final String TEMP_ATTACHMENT_DIR_NAME = "临时附件";
 
     private static final Set<String> IGNORED_DIRS = new HashSet<String>(Arrays.asList(
-            ".svn", ".git", ".idea", ".codewise-drafts", "target", "node_modules", "dist", "logs", "build", "out"
+            ".svn", ".git", ".idea", ".codewise-drafts", ".codewise-operations", ".codewise-tool-cache", ".codewise-web-cache", ".codewise-command-logs", ".codewise-document-cache", ".codewise-office-preview", ".codewise-office-backups", "target", "node_modules", "dist", "logs", "build", "out"
     ));
 
     private static final Set<String> IGNORED_EXTENSIONS = new HashSet<String>(Arrays.asList(

@@ -77,6 +77,7 @@ public class ProjectAgentTools {
             builder.append("  ").append(entry.getKey()).append(": ").append(entry.getValue()).append('\n');
         }
         appendList(builder, "\nimportant files:\n", summary.importantFiles);
+        for(String guide:new String[]{"AGENTS.md","CODEWISE.md"})if(new File(canonicalRoot,guide).isFile())builder.append("项目约定可按需读取：").append(guide).append('\n');
         appendList(builder, "\nsource roots:\n", summary.sourceRoots);
         return builder.toString();
     }
@@ -117,6 +118,10 @@ public class ProjectAgentTools {
             }
             try {
             if (ProjectFileTypes.isReadOnlyContextFile(file)) {
+                if(ProjectFileTypes.isOfficeDocument(file)||ProjectFileTypes.isDocx(file)||ProjectFileTypes.isPdf(file)){
+                    builder.append("=== DOCUMENT ").append(relativePath).append(" ===\n").append(readFileRange(canonicalRoot,relativePath,1,100));
+                    continue;
+                }
                 List<SelectedFile> contextFiles = new FileContextReader(canonicalRoot, maxReadBytes, maxReadBytes)
                         .readSelectedFiles(Arrays.asList(new FileNode(file, relativePath, false)));
                 builder.append("=== ATTACHMENT ").append(relativePath).append(" ===\n");
@@ -343,6 +348,17 @@ public class ProjectAgentTools {
         int start = startLine == null ? 1 : Math.max(1, startLine.intValue());
         int end = endLine == null ? start + 120 : Math.max(start, endLine.intValue());
         end = Math.min(end, start + 240);
+        if(ProjectFileTypes.isOfficeDocument(file)||ProjectFileTypes.isDocx(file)||ProjectFileTypes.isPdf(file)){
+            java.nio.file.Path directory=canonicalRoot.toPath().resolve(".codewise-document-cache");
+            if(java.nio.file.Files.isSymbolicLink(directory)||!directory.toFile().getCanonicalFile().toPath().startsWith(canonicalRoot.toPath()))throw new IOException("文档缓存路径异常。");
+            java.nio.file.Files.createDirectories(directory);
+            String key=file.getCanonicalPath()+":"+file.lastModified()+":"+file.length();StringBuilder name=new StringBuilder();
+            try{for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8)))name.append(String.format("%02x",b));}catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
+            java.nio.file.Path cache=directory.resolve(name+".txt");if(java.nio.file.Files.isSymbolicLink(cache))throw new IOException("文档缓存文件异常。");
+            if(!java.nio.file.Files.isRegularFile(cache))java.nio.file.Files.write(cache,(ProjectFileTypes.isPdf(file)?com.company.aicoding.project.PdfSupport.extractText(file,2000000):com.company.aicoding.project.OfficeDocumentSupport.extractText(file,2000000)).getBytes(StandardCharsets.UTF_8));
+            return "文档提取文本（行号不是原文页码；最多提取200万字符，超出部分需另行分拆）："+path+"\n"+
+                    com.company.aicoding.project.TextRangeReader.read(cache.toFile(),path,start,end,maxToolOutputChars);
+        }
         return com.company.aicoding.project.TextRangeReader.read(file,
                 canonicalRoot.toURI().relativize(file.toURI()).getPath(), start, end, maxToolOutputChars);
     }
@@ -459,7 +475,7 @@ public class ProjectAgentTools {
     }
 
     private boolean isIgnoredDirectory(String name) {
-        return ".svn".equals(name) || ".git".equals(name) || ".idea".equals(name) || ".codewise-drafts".equals(name)
+        return ".svn".equals(name) || ".git".equals(name) || ".idea".equals(name) || ".codewise-drafts".equals(name) || name.startsWith(".codewise-operations") || name.startsWith(".codewise-tool-cache") || name.startsWith(".codewise-web-cache") || name.startsWith(".codewise-command-logs") || name.startsWith(".codewise-document-cache") || name.startsWith(".codewise-office-")
                 || "target".equals(name) || "node_modules".equals(name)
                 || "dist".equals(name) || "logs".equals(name);
     }

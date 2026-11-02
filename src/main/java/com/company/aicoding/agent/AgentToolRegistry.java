@@ -6,9 +6,40 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class AgentToolRegistry {
+    private final com.company.aicoding.extension.ExtensionTools extensions=new com.company.aicoding.extension.ExtensionTools();
+    public void closeExtensions(){Thread close=new Thread(()->extensions.close(),"mcp-close");close.setDaemon(true);close.start();}
+    private java.util.List<String> referencePaths=java.util.Collections.emptyList();
+    public void setReferencePaths(java.util.List<String> paths){referencePaths=new java.util.ArrayList<String>(paths);}
     private final Map<String, AgentTool> tools = new LinkedHashMap<String, AgentTool>();
 
     public AgentToolRegistry(final ProjectAgentTools projectTools) {
+        for(final String name:new String[]{"skillList","skillRead","mcpList","mcpCall"})register(new AgentTool(){
+            public String getName(){return name;}public String getDescription(){return "skillList列出本地Skill；skillRead(query=编号,input=资源相对路径，默认SKILL.md)；mcpList(query=配置的服务名，可空)发现工具和inputSchema；mcpCall(query=JSON字符串{server,tool,arguments})调用已配置服务。先发现真实工具，不猜测参数。";}
+            public String execute(File root,AgentAction action)throws IOException{return extensions.execute(action);}
+        });
+        for(final String name:new String[]{"officeRead","officeWrite","officePreview","officeRender","officeAssets","officeTemplates","officeCreateFromTemplate","officeCom","officeRenderPages"})register(new AgentTool(){
+            public String getName(){return name;}
+            public String getDescription(){return java.util.Arrays.asList(com.company.aicoding.office.OfficeCreationTools.NAMES).contains(name)?com.company.aicoding.office.OfficeCreationTools.description(name):name.equals("officeWrite")?com.company.aicoding.office.OfficeTools.HELP:"办公结构读取/基础预览/可选PDF渲染，paths一个文件，officeRead以startLine/endLine指定对象编号，从0起";}
+            public String execute(File root,AgentAction action)throws IOException{return new com.company.aicoding.office.OfficeTools().execute(root,action);}
+        });
+        for(final String name:new String[]{"deleteFile","moveFile","copyFile","restoreFile","createDirectory","listFileOperations"})register(new AgentTool(){
+            public String getName(){return name;}public String getDescription(){return "项目内文件操作，经客户端授权；deleteFile可恢复，moveFile/copyFile的paths=[源,目标]；listFileOperations分页查看记录，restoreFile的query=记录ID";}
+            public String execute(File root,AgentAction action)throws IOException{return new AgentFileOperations().execute(root,action);}
+        });
+        register(new AgentTool(){public String getName(){return "environmentInfo";}public String getDescription(){return "探测本机系统、Java、PATH 中可用开发命令和项目构建文件，不执行安装";}public String execute(File root,AgentAction action){
+            StringBuilder out=new StringBuilder("OS="+System.getProperty("os.name")+"; Java="+System.getProperty("java.version")+"\n");
+            String path=System.getenv("PATH");
+            for(String name:new String[]{"java","javac","mvn","gradle","node","npm","python","py","git","svn","powershell","dotnet","cmake","gcc"}){
+                boolean found=false;if(path!=null)for(String directory:path.split(java.util.regex.Pattern.quote(File.pathSeparator))){for(String ext:new String[]{".exe",".cmd",".bat",""})if(new File(directory.replace("\"",""),name+ext).isFile()){out.append(name).append(" 可用\n");found=true;break;}if(found)break;}if(!found)out.append(name).append(" 未在PATH找到（不等于未安装）\n");
+            }
+            for(String name:new String[]{"pom.xml","mvnw.cmd","gradlew.bat","package.json","requirements.txt","Makefile"})if(new File(root,name).isFile())out.append("项目配置：").append(name).append('\n');return out.toString();
+        }});
+        register(new AgentTool(){public String getName(){return "listReferences";}public String getDescription(){return "分页检索用户勾选的候选文件，query 可筛选路径，startLine 为起始序号，每次最多40个";}public String execute(File root,AgentAction action){
+            String q=action.getQuery()==null?"":action.getQuery().toLowerCase(java.util.Locale.ROOT);int start=Math.max(0,action.getStartLine()==null?0:action.getStartLine()-1),index=0,count=0;StringBuilder out=new StringBuilder("勾选仅是参考范围，不代表已读取正文。\n");
+            for(String path:referencePaths)if(path.toLowerCase(java.util.Locale.ROOT).contains(q)){if(index++<start)continue;if(count>=40||out.length()+path.length()>5000)break;out.append(index).append(". ").append(path).append('\n');count++;}
+            return out+"\n参考总数="+referencePaths.size()+"；本页="+count+"；下一页 startLine="+(start+count+1)+"。按需读取，不能声称已读完未读取的文件。";
+        }});
+        register(new AgentTool(){public String getName(){return "fetchWebPage";}public String getDescription(){return "读取公开或内网 HTTP(S) 网页正文和链接，query=网址；不执行脚本，不携带浏览器账号";}public String execute(File root,AgentAction action)throws IOException{return new WebPageReader().read(root,action.getQuery());}});
         register(new AgentTool() {
             @Override
             public String getName() {

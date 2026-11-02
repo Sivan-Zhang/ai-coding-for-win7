@@ -33,6 +33,8 @@ public class AuditLogger {
     }
 
     public synchronized void log(String event, String message) {
+        // Only an allowlisted event name reaches telemetry, never this diagnostic message.
+        com.company.aicoding.account.UsageTracker.audit(event);
         try {
             File parent = logFile.getParentFile();
             if (parent != null && !parent.isDirectory()) {

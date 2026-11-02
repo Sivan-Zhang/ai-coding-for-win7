@@ -176,7 +176,7 @@ public final class RequestContextManager {
                     + value.substring(continueAt);
         }
         // Current request is protected. Only explicitly labelled reference/history data is compressible.
-        String[] markers={"=== FILE START ===", "本次消息的只读参考附件", "Project observations:", "参考上下文：", "目前工具观察结果：", "本轮已经得到的工具观察："};
+        String[] markers={"=== FILE START ===", "本次消息的只读参考附件", "Project observations:", "参考上下文：", "目前工具观察结果：", "本轮已经得到的工具观察：", "User-selected candidate files:"};
         int first = -1;
         for (String marker : markers) { int at = value.indexOf(marker); if (at >= 0 && (first < 0 || at < first)) first = at; }
         if (first < 0) return value;

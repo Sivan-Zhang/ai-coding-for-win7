@@ -18,6 +18,15 @@ public final class CommandSafetyValidator {
 
     private CommandSafetyValidator() {
     }
+    /** This is a review boundary, NOT an operating-system sandbox. Call only with UI authorization. */
+    public static String validateConfirmedCommand(String command){
+        if(command==null||command.trim().isEmpty())return "命令不能为空。";
+        if(command.length()>16000)return "命令超过16000字符，请拆分执行。";
+        for(char c:command.toCharArray())if(Character.isISOControl(c)&&c!='\t')return "命令包含控制字符，请拆成独立命令。";
+        if(Pattern.compile("(?i)(?:^|[\\s;&|/\\\\])(?:format|diskpart|shutdown|restart-computer|bcdedit|cipher)(?:[\\s.]|$)").matcher(command).find())return "禁止磁盘、启动配置或关机等系统危险命令。";
+        if(Pattern.compile("(?i)(?:^|[\\s;&|])(?:del|erase|rd|rmdir|rm|remove-item)(?:[\\s.]|$)|git\\s+(?:clean|reset\\s+--hard)").matcher(command).find())return "删除请使用可恢复 deleteFile 工具；不通过终端执行不可恢复删除或清理。";
+        return "";
+    }
 
     public static String validate(String command) {
         return validate(command, false);

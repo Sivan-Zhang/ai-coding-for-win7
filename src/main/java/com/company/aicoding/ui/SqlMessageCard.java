@@ -44,8 +44,9 @@ final class SqlMessageCard extends JPanel {
         setAlignmentY(0.8f);
     }
     @Override public Dimension getPreferredSize() {
+        double zoom = owner instanceof ConversationTextPane ? ((ConversationTextPane) owner).zoom : 1;
         int available = owner == null ? UIScale.scale(600) : owner.getWidth() - UIScale.scale(45);
-        return new Dimension(Math.max(UIScale.scale(220), Math.min(UIScale.scale(620), available)), preferredHeight);
+        return new Dimension(Math.max(UIScale.scale(220), Math.min((int)(UIScale.scale(620)*zoom), available)), (int)(preferredHeight*zoom));
     }
     @Override public Dimension getMaximumSize() { return getPreferredSize(); }
 }

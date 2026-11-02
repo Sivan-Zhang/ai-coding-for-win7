@@ -26,6 +26,8 @@ public class ProjectPathsTest {
         assertUnsafe(root, "../outside.txt");
         assertUnsafe(root, "src/App?.java");
         assertUnsafe(root, "src/App.java\nnext");
+        assertUnsafe(root, "src/\tnew.txt");assertUnsafe(root,"src/CON.txt");assertUnsafe(root,"src/foo./a.txt");
+        assertEquals("src/App.java",ProjectPaths.normalizeSafeRelativeFilePath(root,"`src\\App.java`"));
     }
 
     private void assertUnsafe(File root, String path) throws Exception {

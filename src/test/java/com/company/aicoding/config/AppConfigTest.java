@@ -11,6 +11,12 @@ import java.util.Properties;
 import static org.junit.Assert.assertEquals;
 
 public class AppConfigTest {
+    @Test public void agentAuthorizationSurvivesCopiesAndStorage()throws Exception{
+        AppConfig base=new AppConfig("http://server/v1","","qwen",90,.2,4096,true,0,0);
+        assertEquals(false,base.isAutoApproveAgentActions());
+        AppConfig updated=base.withAutoApproveAgentActions(true).withThinking(false,"qwen",null).withContextBudget(32768,32768,false).withDigitalGenericTemplateSvnUrl("http://svn/project");
+        File file=temporaryFolder.newFile("authorization.properties");updated.save(file);assertEquals(true,AppConfig.load(file).isAutoApproveAgentActions());
+    }
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 

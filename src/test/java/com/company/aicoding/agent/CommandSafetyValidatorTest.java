@@ -6,6 +6,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class CommandSafetyValidatorTest {
+    @Test public void reviewedCommandsAllowScriptsButKeepSystemAndDeletionGuardrails(){
+        assertEquals("",CommandSafetyValidator.validateConfirmedCommand("powershell -NoProfile -File build.ps1"));
+        assertEquals("",CommandSafetyValidator.validateConfirmedCommand("cmd /c echo ok && python -u run.py"));
+        assertTrue(CommandSafetyValidator.validateConfirmedCommand("del data.txt").contains("deleteFile"));
+        assertTrue(CommandSafetyValidator.validateConfirmedCommand("format C:").length()>0);
+        assertTrue(CommandSafetyValidator.validateConfirmedCommand("shutdown /s").length()>0);
+    }
     @Test
     public void allowsDirectProjectCommands() {
         assertEquals("", CommandSafetyValidator.validate("git status"));

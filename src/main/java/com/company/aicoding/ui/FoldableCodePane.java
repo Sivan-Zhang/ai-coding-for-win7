@@ -50,6 +50,7 @@ public final class FoldableCodePane extends JTextPane {
 
     public void setSyntaxPath(String path) {
         syntaxPath = path == null ? "" : path;
+        if(highlightTimer!=null)highlightTimer.restart();
     }
 
     public FoldableCodePane() {

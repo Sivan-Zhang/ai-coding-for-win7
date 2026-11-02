@@ -483,6 +483,7 @@ public class DatabaseQueryService {
             DemoDatabaseInitializer.ensureDatabase(config.getDatabaseJdbcUrl());
         }
         Properties properties = new Properties();
+        applyConnectionRole(properties, config.getDatabaseJdbcUrl(), config.getDatabaseRole());
         if (config.getDatabaseJdbcUrl().startsWith("jdbc:oracle:")) properties.setProperty("remarksReporting", "true");
         if (config.getDatabaseUsername().length() > 0) {
             properties.setProperty("user", config.getDatabaseUsername());
@@ -503,6 +504,13 @@ public class DatabaseQueryService {
             // Some drivers do not support changing the flag; SQL validation remains mandatory.
         }
         return connection;
+    }
+
+    public static void applyConnectionRole(Properties properties, String url, String role) throws IOException {
+        if ("NORMAL".equals(role)) return;
+        if (!"SYSDBA".equals(role) && !"SYSOPER".equals(role)) throw new IOException("不支持的数据库连接角色。");
+        if (!url.startsWith("jdbc:oracle:")) throw new IOException("SYSDBA/SYSOPER 连接角色只适用于 Oracle，请选择 Normal。");
+        properties.setProperty("internal_logon", role.toLowerCase(java.util.Locale.ROOT));
     }
 
     private synchronized Driver loadDriver() throws IOException {

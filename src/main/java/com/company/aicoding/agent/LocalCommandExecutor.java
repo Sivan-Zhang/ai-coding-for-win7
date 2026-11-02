@@ -16,7 +16,10 @@ import java.util.concurrent.TimeUnit;
 public class LocalCommandExecutor {
     private static final int MAX_OUTPUT_CHARS = 20000;
     private static final int MAX_INPUT_CHARS = 4000;
-    private static final int MAX_TIMEOUT_SECONDS = 300;
+    private static final int MAX_TIMEOUT_SECONDS = 1800;
+    private final boolean reviewedCommands;
+    public LocalCommandExecutor(){this(false);}
+    public LocalCommandExecutor(boolean reviewedCommands){this.reviewedCommands=reviewedCommands;}
     private static final int MAX_WAIT_MILLIS = 5000;
 
     private final Map<String, CommandSession> sessions = new LinkedHashMap<String, CommandSession>();
@@ -66,7 +69,7 @@ public class LocalCommandExecutor {
         CommandSession session = new CommandSession(id, projectRoot.getCanonicalFile(), command.trim(), process,
                 normalizeTimeout(requestedTimeoutSeconds));
         session.reader = startOutputReader(process.getInputStream(), session.output,
-                "ai-command-session-" + id.substring(0, 8), listener);
+                "ai-command-session-" + id.substring(0, 8), listener,trim->{session.readOffset=Math.max(0,session.readOffset-trim);session.truncated=true;});
         sessions.put(id, session);
         return readSession(id, waitMillis);
     }
@@ -89,6 +92,14 @@ public class LocalCommandExecutor {
         }
         stream.flush();
         return readSession(sessionId, waitMillis);
+    }
+
+    /** Human input must not consume the model's unread output cursor. */
+    public synchronized void writeUserInput(String sessionId,String value)throws IOException{
+        CommandSession session=requiredSession(sessionId);enforceTimeout(session);
+        if(!session.process.isAlive())throw new IOException("命令会话已结束");
+        if(value.length()>MAX_INPUT_CHARS)throw new IOException("单次输入超过4000字符");
+        OutputStream stream=session.process.getOutputStream();stream.write((value+System.lineSeparator()).getBytes(Charset.defaultCharset()));stream.flush();
     }
 
     public synchronized SessionResult readSession(String sessionId, int waitMillis)
@@ -136,7 +147,7 @@ public class LocalCommandExecutor {
         if (projectRoot == null || !projectRoot.isDirectory()) {
             throw new IOException("当前项目目录不存在或不是目录。");
         }
-        String validationError = CommandSafetyValidator.validate(command, true);
+        String validationError = reviewedCommands?CommandSafetyValidator.validateConfirmedCommand(command):CommandSafetyValidator.validate(command, true);
         if (validationError.length() > 0) {
             throw new IOException(validationError);
         }
@@ -159,6 +170,14 @@ public class LocalCommandExecutor {
         return session;
     }
 
+    /** Read state without consuming output needed by the model. */
+    public synchronized String sessionState(String sessionId) throws IOException {
+        CommandSession session=requiredSession(sessionId);enforceTimeout(session);
+        if(session.timedOut)return "超时";
+        if(session.stopped)return "已停止";
+        return session.process.isAlive()?"运行中":"退出码 "+session.process.exitValue();
+    }
+
     private void enforceTimeout(CommandSession session) {
         if (session.process.isAlive()
                 && System.currentTimeMillis() - session.startedAt > session.timeoutSeconds * 1000L) {
@@ -175,6 +194,7 @@ public class LocalCommandExecutor {
         synchronized (session.output) {
             int end = session.output.length();
             delta = session.readOffset >= end ? "" : session.output.substring(session.readOffset, end);
+            if(session.truncated){delta="[内存仅保留最近输出；较早内容请查本地命令日志]\n"+delta;session.truncated=false;}
             session.readOffset = end;
         }
         Integer exitCode = null;
@@ -189,7 +209,10 @@ public class LocalCommandExecutor {
     }
 
     private Thread startOutputReader(InputStream stream, StringBuilder output, String name, OutputListener listener) {
-        Thread reader = new Thread(new OutputReader(stream, output, listener), name);
+        return startOutputReader(stream,output,name,listener,null);
+    }
+    private Thread startOutputReader(InputStream stream,StringBuilder output,String name,OutputListener listener,java.util.function.IntConsumer trim){
+        Thread reader = new Thread(new OutputReader(stream, output, listener,trim), name);
         reader.setDaemon(true);
         reader.start();
         return reader;
@@ -238,6 +261,7 @@ public class LocalCommandExecutor {
 
         public String toToolResult(File projectRoot, String command) {
             StringBuilder result = new StringBuilder();
+            result.append("COMMAND_RESULT state=").append(timedOut?"timed_out":exitCode==0?"completed":"failed").append('\n');
             result.append("工作目录：").append(projectRoot.getAbsolutePath()).append('\n');
             result.append("命令：").append(command).append('\n');
             if (timedOut) {
@@ -290,6 +314,7 @@ public class LocalCommandExecutor {
 
         public String toToolResult() {
             StringBuilder result = new StringBuilder();
+            result.append("COMMAND_SESSION state=").append(timedOut?"timed_out":stopped?"stopped":running?"running":exitCode!=null&&exitCode==0?"completed":"failed").append('\n');
             result.append("命令会话：").append(sessionId).append('\n');
             result.append("工作目录：").append(projectRoot.getAbsolutePath()).append('\n');
             result.append("命令：").append(command).append('\n');
@@ -320,6 +345,7 @@ public class LocalCommandExecutor {
         private int readOffset;
         private boolean timedOut;
         private boolean stopped;
+        private boolean truncated;
 
         private CommandSession(String id, File root, String command, Process process, int timeoutSeconds) {
             this.id = id;
@@ -334,11 +360,13 @@ public class LocalCommandExecutor {
         private final InputStream inputStream;
         private final StringBuilder output;
         private final OutputListener listener;
+        private final java.util.function.IntConsumer trim;
 
-        private OutputReader(InputStream inputStream, StringBuilder output, OutputListener listener) {
+        private OutputReader(InputStream inputStream, StringBuilder output, OutputListener listener,java.util.function.IntConsumer trim) {
             this.inputStream = inputStream;
             this.output = output;
             this.listener = listener;
+            this.trim=trim;
         }
 
         @Override
@@ -349,12 +377,14 @@ public class LocalCommandExecutor {
                 char[] buffer = new char[1024];
                 int length;
                 while ((length = reader.read(buffer)) >= 0) {
-                    String delta = "";
+                    String delta = new String(buffer,0,length);
                     synchronized (output) {
-                        if (output.length() < MAX_OUTPUT_CHARS + 256) {
+                        if(trim!=null){
+                            output.append(buffer,0,length);int excess=Math.max(0,output.length()-MAX_OUTPUT_CHARS);
+                            if(excess>0){output.delete(0,excess);trim.accept(excess);}
+                        }else if (output.length() < MAX_OUTPUT_CHARS + 256) {
                             int accepted = Math.min(length, MAX_OUTPUT_CHARS + 256 - output.length());
                             output.append(buffer, 0, accepted);
-                            delta = new String(buffer, 0, accepted);
                         }
                     }
                     if (listener != null && delta.length() > 0) {

@@ -17,7 +17,7 @@ import java.util.UUID;
  */
 public final class VisibleTerminalBridge {
     private static final int MAX_OUTPUT_CHARS = 24000;
-    private static final int MAX_TIMEOUT_SECONDS = 300;
+    private static final int MAX_TIMEOUT_SECONDS = 1800;
     private static final int MAX_WAIT_MILLIS = 5000;
 
     public interface OutputListener {
@@ -84,7 +84,7 @@ public final class VisibleTerminalBridge {
         if (projectRoot == null || !projectRoot.isDirectory()) {
             throw new IOException("当前项目目录不存在或不是目录。");
         }
-        String validation = CommandSafetyValidator.validate(command, true);
+        String validation = CommandSafetyValidator.validateConfirmedCommand(command);
         if (validation.length() > 0) {
             throw new IOException(validation);
         }
@@ -163,25 +163,30 @@ public final class VisibleTerminalBridge {
         Integer exitCode = readExitCode(session);
         boolean running = exitCode == null && !session.timedOut && !session.stopped;
         return new SessionResult(session.id, session.root, session.command, running, session.timedOut,
-                session.stopped, exitCode, consumeDelta(session));
+                session.stopped, exitCode, consumeDelta(session)).withNotice("完整终端日志："+session.logFile+"；较早输出不持续放入模型上下文，必要时经授权按需查询。");
     }
 
     private void refreshOutput(Session session) throws IOException {
         if (!Files.isRegularFile(session.logFile)) {
             return;
         }
-        String value = new String(Files.readAllBytes(session.logFile), Charset.defaultCharset());
-        if (value.length() <= session.output.length()) {
-            return;
-        }
-        String delta = value.substring(session.output.length());
-        if (session.output.length() < MAX_OUTPUT_CHARS) {
-            int accepted = Math.min(delta.length(), MAX_OUTPUT_CHARS - session.output.length());
-            session.output.append(delta.substring(0, accepted));
-            if (session.listener != null && accepted > 0) {
-                session.listener.onOutput(delta.substring(0, accepted));
+        long length=Files.size(session.logFile);if(length==session.logBytes||length<2)return;
+        String delta;
+        try(java.io.RandomAccessFile input=new java.io.RandomAccessFile(session.logFile.toFile(),"r")){
+            if(session.logBytes==0||length<session.logBytes){
+                int a=input.read(),b=input.read();session.logCharset=a==255&&b==254?StandardCharsets.UTF_16LE:a==254&&b==255?StandardCharsets.UTF_16BE:Charset.defaultCharset();
+                session.logBytes=(a==255&&b==254)||(a==254&&b==255)?2:0;
+                if(a==239&&b==187&&input.read()==191){session.logCharset=StandardCharsets.UTF_8;session.logBytes=3;}
             }
+            long start=Math.max(session.logBytes,length-262144);
+            boolean unicode=session.logCharset.equals(StandardCharsets.UTF_16LE)||session.logCharset.equals(StandardCharsets.UTF_16BE);
+            if(unicode&&start%2!=0)start++;
+            long end=unicode?length-length%2:length;int count=(int)Math.max(0,end-start);byte[] bytes=new byte[count];input.seek(start);input.readFully(bytes);
+            delta=(start>session.logBytes?"[日志增长较快，本次只展示最近部分；完整内容保存在本地日志]\n":"")+new String(bytes,session.logCharset);session.logBytes=end;
         }
+        session.output.append(delta);int excess=Math.max(0,session.output.length()-MAX_OUTPUT_CHARS);
+        if(excess>0){session.output.delete(0,excess);session.readOffset=Math.max(0,session.readOffset-excess);}
+        if(session.listener!=null&&!delta.isEmpty())session.listener.onOutput(delta);
     }
 
     private String consumeDelta(Session session) {
@@ -228,7 +233,7 @@ public final class VisibleTerminalBridge {
     }
 
     private String outputText(Session session) {
-        return session.output.length() == 0 ? "（命令尚未产生输出）" : session.output.toString();
+        return (session.output.length() == 0 ? "（命令尚未产生输出）" : session.output.toString())+"\n[仅供快速查看，长日志可能只保留尾部；完整日志："+session.logFile+"]";
     }
 
     public static final class CommandResult {
@@ -308,6 +313,8 @@ public final class VisibleTerminalBridge {
         private final long startedAt = System.currentTimeMillis();
         private final StringBuilder output = new StringBuilder();
         private int readOffset;
+        private long logBytes;
+        private Charset logCharset=Charset.defaultCharset();
         private boolean timedOut;
         private boolean stopped;
 

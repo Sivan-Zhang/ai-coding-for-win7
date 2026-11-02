@@ -5,6 +5,23 @@ import javax.swing.text.*;
 import static org.junit.Assert.*;
 
 public class CodeSyntaxTest {
+    @Test public void neutralBracketsAndConstantsDoNotPretendToBeTypes()throws Exception{
+        String text="class Demo { int count = 1; int MAX_SIZE = 5; Demo() { call(); } }";
+        DefaultStyledDocument doc=new DefaultStyledDocument();doc.insertString(0,text,null);CodeSyntax.apply(doc,text,"Demo.java");
+        assertColor(doc,text,"int",CodeSyntax.KEYWORD);assertColor(doc,text,"MAX_SIZE",CodeSyntax.VARIABLE);
+        assertColor(doc,text,"{",CodeSyntax.DEFAULT);assertColor(doc,text,"call",CodeSyntax.METHOD);
+    }
+    @Test public void diffDeletionCommentCannotLeakIntoInsertedCode()throws Exception{
+        String text="    1  - /* removed comment\n    2  + public class NewCode {}\n    3  - end */\n";
+        DefaultStyledDocument doc=new DefaultStyledDocument();doc.insertString(0,text,null);CodeSyntax.apply(doc,text,"Demo.java");
+        assertColor(doc,text,"public",CodeSyntax.KEYWORD);assertColor(doc,text,"end",CodeSyntax.COMMENT);
+    }
+    @Test public void plainFilesAndPythonNamesAreNotColoredByCapitalization()throws Exception{
+        for(String path:new String[]{"notes.txt","example.py"}){
+            String text="ArbitraryName";DefaultStyledDocument doc=new DefaultStyledDocument();doc.insertString(0,text,null);CodeSyntax.apply(doc,text,path);
+            assertColor(doc,text,text,CodeSyntax.DEFAULT);
+        }
+    }
     @Test public void protectsCommentsAndStringsFromKeywords() throws Exception {
         String text = "class Demo { String url = \"http://host/public/123\"; // public 123 String\n}";
         DefaultStyledDocument doc = new DefaultStyledDocument();

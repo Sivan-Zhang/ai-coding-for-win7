@@ -55,12 +55,17 @@ public final class AgentIntentResolver {
      * This is only a safety guard for an explicit write request. General task planning remains
      * model-driven, but the client must not accept a plain-text "finished" reply as a code change.
      */
+    public static boolean isFileOperationRequest(String requirement){
+        String value=requirement==null?"":requirement;
+        return value.matches("(?is).*(删除|剪切|移动|重命名|复制|恢复).*(文件|目录|文件夹|[\\w-]+\\.[a-z0-9]+).*")&&!value.matches("(?s).*(代码|方法|函数|字段|内容|语句|注释|属性|文件中).*" );
+    }
     public static boolean isExplicitModificationRequest(String requirement) {
         String value = requirement == null ? "" : requirement.trim();
         if (value.length() == 0 || value.contains("如何") || value.contains("怎么")
                 || value.contains("为什么") || value.contains("解释") || value.contains("介绍")) {
             return false;
         }
+        if(isFileOperationRequest(value))return false;
         return EXPLICIT_MODIFICATION_REQUEST.matcher(value).find();
     }
 }

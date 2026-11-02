@@ -17,6 +17,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.*;
 
 public class ThinkingAndRecoveryTest {
+    @Test public void repairsModelWindowsPathWithoutChangingFileBody()throws Exception {
+        String path="src"+'\\'+"new"+'\\'+"test.java";
+        AppConfig config=serve(n->reply("{\"summary\":\"修改完成\",\"changes\":[{\"path\":\""+path+"\",\"newContent\":\"line\\nnext\"}]}","stop"));
+        AiChangeResponse result=new OpenAiCompatibleClient(config).generateChanges("修改文件",Collections.singletonList(new SelectedFile(new File(temp.getRoot(),"src/new/test.java"),"src/new/test.java","old")));
+        assertEquals("src/new/test.java",result.getChanges().get(0).getPath());assertEquals("line\nnext",result.getChanges().get(0).getNewContent());
+    }
     @Test public void nativeFinishToolStreamsOnlyFinalMessage() throws Exception {
         AppConfig config = serve(n -> "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"final-1\",\"function\":{\"name\":\"finish\",\"arguments\":\"{\\\"message\\\":\\\"回答\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
                 + "data: [DONE]\n\n");

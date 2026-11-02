@@ -51,6 +51,22 @@ public class MessageAttachmentTrayTest {
             assertTrue(tray.snapshot().isEmpty());
         });
     }
+    @Test public void officeTextWinsOverItsBitmapRepresentation()throws Exception{
+        create();final String content="姓名\t工号\n张三\t001\n";
+        Transferable office=new Transferable(){
+            public DataFlavor[] getTransferDataFlavors(){return new DataFlavor[]{DataFlavor.imageFlavor,DataFlavor.stringFlavor};}
+            public boolean isDataFlavorSupported(DataFlavor f){return f.equals(DataFlavor.imageFlavor)||f.equals(DataFlavor.stringFlavor);}
+            public Object getTransferData(DataFlavor f)throws UnsupportedFlavorException{
+                if(f.equals(DataFlavor.stringFlavor))return content;
+                if(f.equals(DataFlavor.imageFlavor))throw new AssertionError("Office bitmap should not be read");
+                throw new UnsupportedFlavorException(f);
+            }
+        };
+        SwingUtilities.invokeAndWait(()->{
+            assertTrue(area.getTransferHandler().canImport(area,office.getTransferDataFlavors()));
+            assertTrue(area.getTransferHandler().importData(area,office));assertEquals(content,area.getText());assertTrue(tray.snapshot().isEmpty());
+        });
+    }
     @Test public void fileCopiesAreIsolatedAndSuccessConsumesOnlyItsSnapshot() throws Exception {
         create();
         File source = temporary.newFile("original.txt");

@@ -94,8 +94,10 @@ public final class DatabaseAgentRuntime {
         for (int turn = 1; turn <= maxTurns; turn++) {
             if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("任务已中断");
             progress(listener, "数据库 Agent 第 " + turn + " 轮：正在规划下一步...");
+            long modelStarted=System.nanoTime();
             AgentAction action = client.decideDatabaseAgentAction(session, requirement, conversationContext,
                     ContextBudgeter.fitAgentObservations(observations.toString(), config.getMaxContextChars()));
+            addStep(steps,trace,turn,"modelTiming","模型返回耗时 "+((System.nanoTime()-modelStarted)/1000000)+" 毫秒；"+client.getLastContextStatus());
             if (action == null || action.getAction() == null) {
                 throw new IOException("数据库 Agent 没有返回有效动作。");
             }

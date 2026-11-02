@@ -10,6 +10,10 @@ import java.io.OutputStream;
 import java.util.Properties;
 
 public class AppConfig {
+    private boolean autoApproveAgentActions;
+    public boolean isAutoApproveAgentActions(){return autoApproveAgentActions;}
+    public AppConfig withAutoApproveAgentActions(boolean value){AppConfig copy=withThinking(isThinkingEnabled(),thinkingParameterFormat,thinkingCustomTemplate);copy.autoApproveAgentActions=value;return copy;}
+    private String databaseRole = "NORMAL";
     private static final int DEFAULT_MAX_TOKENS = 8192;
     public static final String DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL =
             "http://127.0.0.1:8091/svn/example/front-demo";
@@ -66,7 +70,7 @@ public class AppConfig {
         this(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens, disableQwenThinking,
                 maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass, databaseDriverJar,
                 databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
-                databaseMaxRows, databaseQueryTimeoutSeconds, 6, 30000);
+                databaseMaxRows, databaseQueryTimeoutSeconds, 24, 30000);
     }
 
     public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
@@ -168,7 +172,7 @@ public class AppConfig {
         this.databaseSchema = safeTrim(databaseSchema);
         this.databaseMaxRows = databaseMaxRows <= 0 ? 200 : databaseMaxRows;
         this.databaseQueryTimeoutSeconds = databaseQueryTimeoutSeconds <= 0 ? 30 : databaseQueryTimeoutSeconds;
-        this.agentMaxTurns = agentMaxTurns <= 0 ? 6 : agentMaxTurns;
+        this.agentMaxTurns = agentMaxTurns <= 0 ? 24 : agentMaxTurns;
         this.maxContextChars = maxContextChars <= 0 ? 30000 : maxContextChars;
         this.codingConventionDocumentPath = safeTrim(codingConventionDocumentPath);
         this.uiScalePercent = normalizeUiScalePercent(uiScalePercent);
@@ -242,7 +246,7 @@ public class AppConfig {
                 databaseSchema,
                 parseInt(properties.getProperty("db.maxRows"), 200),
                 parseInt(properties.getProperty("db.queryTimeoutSeconds"), 30),
-                parseInt(properties.getProperty("agent.maxTurns"), 6),
+                parseInt(properties.getProperty("agent.maxTurns"), 24),
                 parseInt(properties.getProperty("limits.maxContextChars"), 30000),
                 properties.getProperty("coding.conventionDocumentPath", ""),
                 parseInt(properties.getProperty("ui.scalePercent"), 0),
@@ -256,6 +260,8 @@ public class AppConfig {
         loaded.contextWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("limits.contextWindowTokens"), 32768));
         loaded.modelWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("api.modelWindowTokens"), 32768));
         loaded.autoDetectModelWindow = parseBoolean(properties.getProperty("api.autoDetectModelWindow"), true);
+        loaded.databaseRole = normalizeDatabaseRole(properties.getProperty("db.role", "NORMAL"));
+        loaded.autoApproveAgentActions = parseBoolean(properties.getProperty("agent.autoApproveActions"),false);
         return loaded;
     }
 
@@ -277,6 +283,7 @@ public class AppConfig {
     public void save(File file) throws java.io.IOException {
         Properties properties = new Properties();
         properties.setProperty("api.baseUrl", apiBaseUrl);
+        properties.setProperty("agent.autoApproveActions",String.valueOf(autoApproveAgentActions));
         properties.setProperty("api.key", apiKey);
         properties.setProperty("api.model", model);
         properties.setProperty("api.timeoutSeconds", String.valueOf(timeoutSeconds));
@@ -298,6 +305,7 @@ public class AppConfig {
         properties.setProperty("db.jdbcUrl", databaseJdbcUrl);
         properties.setProperty("db.username", databaseUsername);
         properties.setProperty("db.password", databasePassword);
+        properties.setProperty("db.role", databaseRole);
         properties.setProperty("db.schema", databaseSchema);
         properties.setProperty("db.maxRows", String.valueOf(databaseMaxRows));
         properties.setProperty("db.queryTimeoutSeconds", String.valueOf(databaseQueryTimeoutSeconds));
@@ -475,7 +483,7 @@ public class AppConfig {
                 databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
                 codingConventionDocumentPath, uiScalePercent, databaseType, templateSvnUrl,
                 svnClientExecutablePath).withThinking(isThinkingEnabled(), thinkingParameterFormat, thinkingCustomTemplate)
-                .withContextBudget(contextWindowTokens, modelWindowTokens, autoDetectModelWindow);
+                .withContextBudget(contextWindowTokens, modelWindowTokens, autoDetectModelWindow).withDatabaseRole(databaseRole).withAutoApproveAgentActions(autoApproveAgentActions);
     }
 
     public boolean isThinkingEnabled() { return !disableQwenThinking; }
@@ -494,10 +502,22 @@ public class AppConfig {
         copy.contextWindowTokens = contextWindowTokens;
         copy.modelWindowTokens = modelWindowTokens;
         copy.autoDetectModelWindow = autoDetectModelWindow;
+        copy.databaseRole = databaseRole;
+        copy.autoApproveAgentActions=autoApproveAgentActions;
         return copy;
     }
 
     public int getContextWindowTokens() { return contextWindowTokens; }
+    public String getDatabaseRole() { return databaseRole; }
+    private static String normalizeDatabaseRole(String role) {
+        String value=role==null?"NORMAL":role.trim().toUpperCase(java.util.Locale.ROOT);
+        return "SYSDBA".equals(value)||"SYSOPER".equals(value)?value:"NORMAL";
+    }
+    public AppConfig withDatabaseRole(String role) {
+        String value=normalizeDatabaseRole(role);
+        if(role!=null&&!value.equals(role.trim().toUpperCase(java.util.Locale.ROOT)))throw new IllegalArgumentException("不支持的数据库角色："+role);
+        AppConfig copy=withThinking(isThinkingEnabled(),thinkingParameterFormat,thinkingCustomTemplate);copy.databaseRole=value;return copy;
+    }
     public int getModelWindowTokens() { return modelWindowTokens; }
     public boolean isAutoDetectModelWindow() { return autoDetectModelWindow; }
     private static int normalizeContextTokens(int value) { return value >= 1024 && value <= 4000000 ? value : 32768; }
