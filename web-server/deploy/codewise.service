@@ -1,0 +1,19 @@
+[Unit]
+Description=DongAn CodeWise Web
+After=network.target
+
+[Service]
+Type=simple
+User=codewise
+Group=codewise
+WorkingDirectory=/opt/codewise
+Environment=CODEWISE_HOST=0.0.0.0
+ExecStart=/opt/codewise/runtime/bin/node /opt/codewise/src/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

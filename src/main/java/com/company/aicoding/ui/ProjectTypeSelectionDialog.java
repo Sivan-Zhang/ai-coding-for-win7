@@ -27,7 +27,7 @@ import java.awt.event.MouseEvent;
 /** First step of project creation: a visual template choice and its source address. */
 public final class ProjectTypeSelectionDialog extends JDialog {
     public static final String EMPTY_PROJECT = "空项目";
-    public static final String DIGITAL_GENERIC_TEMPLATE = "示例项目模板";
+    public static final String DIGITAL_DONGAN_TEMPLATE = "数字东安模板";
 
     private Selection selection;
     private JTextField templateUrlField;
@@ -65,7 +65,7 @@ public final class ProjectTypeSelectionDialog extends JDialog {
         JPanel cards = new JPanel(new GridLayout(1, 2, 24, 0));
         cards.setOpaque(false);
         cards.add(createChoiceCard(EMPTY_PROJECT, "从一个空白文件夹开始", new FolderIcon(), new Color(228, 242, 255)));
-        cards.add(createChoiceCard(DIGITAL_GENERIC_TEMPLATE, "自动下载并创建项目", new DocumentIcon(), new Color(222, 246, 239)));
+        cards.add(createChoiceCard(DIGITAL_DONGAN_TEMPLATE, "自动下载并创建项目", new DocumentIcon(), new Color(222, 246, 239)));
         body.add(cards, BorderLayout.CENTER);
         body.add(createAddressPanel(templateUrl), BorderLayout.SOUTH);
         content.add(body, BorderLayout.CENTER);
@@ -108,7 +108,7 @@ public final class ProjectTypeSelectionDialog extends JDialog {
                     javax.swing.JOptionPane.showMessageDialog(this, "请填写 SVN 地址。");
                     return;
                 }
-                selection = new Selection(DIGITAL_GENERIC_TEMPLATE, url);
+                selection = new Selection(DIGITAL_DONGAN_TEMPLATE, url);
                 dispose();
             } else templateUrlField.setText(previousUrl);
         });
@@ -138,7 +138,7 @@ public final class ProjectTypeSelectionDialog extends JDialog {
         card.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (DIGITAL_GENERIC_TEMPLATE.equals(type) && templateUrlField.getText().trim().length() == 0) {
+                if (DIGITAL_DONGAN_TEMPLATE.equals(type) && templateUrlField.getText().trim().length() == 0) {
                     templateUrlField.requestFocusInWindow();
                     return;
                 }

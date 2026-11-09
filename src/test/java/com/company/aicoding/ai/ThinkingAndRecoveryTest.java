@@ -103,7 +103,7 @@ public class ThinkingAndRecoveryTest {
         assertTrue(defaults.isThinkingEnabled());
         assertEquals("qwen", defaults.getThinkingParameterFormat());
         AppConfig changed = defaults.withThinking(false, "custom", "{\"enabled\":${enabled}}")
-                .withDigitalGenericTemplateSvnUrl("http://svn/new");
+                .withDigitalDonganTemplateSvnUrl("http://svn/new");
         File file = temp.newFile("saved.properties"); changed.save(file);
         AppConfig restored = AppConfig.load(file);
         assertFalse(restored.isThinkingEnabled());

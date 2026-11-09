@@ -9,7 +9,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 public final class AccountClient {
-    public static final String DEFAULT_SERVER="http://127.0.0.1:12138";
+    public static final String DEFAULT_SERVER="http://20.14.2.81:12138";
     /** Deployment override only; never supplied by a login-page input. Old interactive URLs are ignored. */
     public static String configuredServer(){String value=System.getProperty("codewise.accountServer");if(value==null)value=System.getenv("CODEWISE_ACCOUNT_SERVER");return value==null?DEFAULT_SERVER:value;}
     private static final ObjectMapper JSON=new ObjectMapper();

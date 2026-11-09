@@ -1,30 +1,55 @@
-# Windows 7 x64 portable EXE
+# Windows exe Packaging
 
-The portable build produces one self-extracting EXE. It includes the application JAR and a Java 8 runtime, so the recipient does not need a separate Java installation.
+V1 recommends Launch4j because it can wrap a Java 8 Swing jar as a Windows exe while still allowing a bundled JRE.
 
-## Prerequisites
-
-These files are deliberately not committed to the public repository:
-
-- A redistributable Windows x64 Java 8 runtime in `jre8\\`.
-- Zig 0.13 or compatible at `tools\\zig\\zig.exe`, or an explicit path passed with `-ZigPath`.
-- `7za.exe` and `rcedit-x64.exe` in `packaging\\7zip\\`.
-
-## Build
+## Build jar
 
 ```bat
 mvn clean package
-package-dist.bat -SkipBuild
-powershell -ExecutionPolicy Bypass -File packaging\\build-native-portable-exe.ps1 -Version 1.8.1 -ZigPath C:\\tools\\zig\\zig.exe
 ```
 
-Output:
+## Build exe with Maven
+
+```bat
+mvn -Pexe clean verify
+```
+
+This creates:
 
 ```text
-release\\ai-coding-for-win7-1.8.1-Win7-x64-portable.exe
-release\\ai-coding-for-win7-1.8.1-Win7-x64-portable.exe.sha256
+target/ai-coding-client.exe
 ```
 
-## Verification
+## Create exe with Launch4j
 
-Before publishing, run the EXE on a clean Windows 7 x64 test environment. Verify that it starts, can open a project, and reports a missing model configuration clearly instead of failing silently.
+1. Install Launch4j on a packaging machine.
+2. Run `package-dist.bat -BuildExe` from the project root.
+3. Open `dist\launch4j.xml`.
+4. Build wrapper.
+
+Expected delivery folder:
+
+```text
+dist/
+  ai-coding-client.exe
+  ai-coding-client-1.1.3.jar
+  config.properties
+  run.bat
+  launch4j.xml
+  README.md
+  ACCEPTANCE.md
+  RELEASE_NOTES.md
+  jre8/
+  logs/
+```
+
+Before generating the exe, `dist\run.bat` can be used to launch the jar directly for smoke testing.
+
+`jre8` should contain a Windows Java 8 runtime verified on Windows 7. If the customer environment already has Java 8 installed, `jre8` can be omitted, but bundling it is safer for internal rollout.
+
+## Notes
+
+- Keep `config.properties` outside the jar so the internal API URL and model name can be changed without rebuilding.
+- Users can also update these values from the app's `Settings` button.
+- Prefer HTTP inside the trusted internal network unless the Java 8 certificate store is prepared for the internal HTTPS certificate chain.
+- The client never commits SVN changes and never runs system commands.

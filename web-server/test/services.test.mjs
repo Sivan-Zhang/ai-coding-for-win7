@@ -86,5 +86,5 @@ test('Actual SVNKit exports a tiny local repository without .svn working-copy fi
   const fixture=path.join(appRoot,'bridge','test-fixture.jar');await fs.access(fixture);
   const java=await javaExecutable(config);
   const url=await new Promise((resolve,reject)=>{const child=spawn(java,['-cp',[fixture,path.join(appRoot,'bridge','codewise-bridge.jar')].join(process.platform==='win32'?';':':'),'internal.codewise.SvnFixture',path.join(temp,'svn-repo'),path.join(temp,'svn-source')],{windowsHide:true});let out='';child.stdout.on('data',d=>out+=d);child.on('error',reject);child.on('exit',code=>code===0?resolve(out.trim()):reject(new Error('Fixture failed')));});
-  const destination=path.join(temp,'svn-export');assert.equal((await bridge(config,{action:'svn',url,destination})).revision,1);assert.equal(await fs.readFile(path.join(destination,'模板说明.txt'),'utf8'),'示例项目测试模板');assert.ok(!(await fs.readdir(destination)).includes('.svn'));
+  const destination=path.join(temp,'svn-export');assert.equal((await bridge(config,{action:'svn',url,destination})).revision,1);assert.equal(await fs.readFile(path.join(destination,'模板说明.txt'),'utf8'),'数字东安测试模板');assert.ok(!(await fs.readdir(destination)).includes('.svn'));
 },{timeout:20000});

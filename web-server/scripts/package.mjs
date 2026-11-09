@@ -49,7 +49,7 @@ try {
     const expected=checks.split(/\r?\n/).find(line=>line.trim().endsWith('  '+name))?.split(/\s+/)[0];
     if(!expected||await sha(file)!==expected)throw new Error('Node SHA256 校验失败：'+name);
   }
-  const winName='AI-Coding-for-Win7-Web-'+version+'-windows-x64',linuxName='AI-Coding-for-Win7-Web-'+version+'-linux-x64';
+  const winName='DongAn-CodeWise-Web-'+version+'-windows-x64',linuxName='DongAn-CodeWise-Web-'+version+'-linux-x64';
   const win=path.join(stage,winName),linux=path.join(stage,linuxName);
   console.log('准备 Windows 离线目录');
   await copyApp(win);await fs.cp(path.join(root,'node_modules'),path.join(win,'node_modules'),{recursive:true,dereference:true});

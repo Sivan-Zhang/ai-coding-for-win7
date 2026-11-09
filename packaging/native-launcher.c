@@ -83,7 +83,7 @@ static int appendHex64(wchar_t *destination, SIZE_T capacity, unsigned long long
 }
 
 static void showError(const wchar_t *message) {
-    MessageBoxW(NULL, message, L"AI Coding for Win7", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, message, L"DongAn CodeWise", MB_OK | MB_ICONERROR);
 }
 
 static int copySegment(HANDLE source, unsigned long long offset, unsigned long long length,
@@ -140,6 +140,7 @@ static int runHidden(const wchar_t *command, const wchar_t *workingDirectory) {
 
 static int applicationMain(void) {
     wchar_t selfPath[MAX_PATH];
+    wchar_t pluginHome[MAX_PATH];
     wchar_t tempPath[MAX_PATH];
     wchar_t basePath[MAX_PATH];
     wchar_t appPath[MAX_PATH];
@@ -168,14 +169,24 @@ static int applicationMain(void) {
     }
     cacheKey = ((unsigned long long) selfAttributes.ftLastWriteTime.dwHighDateTime << 32)
             | selfAttributes.ftLastWriteTime.dwLowDateTime;
+    /* Optional renderer lives beside the user's EXE, outside the temporary app cache. */
+    if (copyWide(pluginHome, MAX_PATH, selfPath)) {
+        SIZE_T end = 0;
+        while (pluginHome[end]) { end++; }
+        while (end > 0 && pluginHome[end - 1] != L'\\') { end--; }
+        if (end > 0) {
+            pluginHome[end - 1] = 0;
+            SetEnvironmentVariableW(L"CODEWISE_PLUGIN_HOME", pluginHome);
+        }
+    }
     if (!copyWide(basePath, MAX_PATH, tempPath)
-            || !appendWide(basePath, MAX_PATH, L"ai-coding-for-win7-portable-")
+            || !appendWide(basePath, MAX_PATH, L"DongAn-CodeWise-Portable-")
             || !appendHex64(basePath, MAX_PATH, cacheKey)
             || !makePath(appPath, MAX_PATH, basePath, L"\\app")
             || !makePath(unpackerPath, MAX_PATH, basePath, L"\\unpacker.exe")
             || !makePath(archivePath, MAX_PATH, basePath, L"\\payload.7z")
             || !makePath(javawPath, MAX_PATH, appPath, L"\\jre8\\bin\\javaw.exe")
-            || !makePath(jarPath, MAX_PATH, appPath, L"\\ai-coding-for-win7.jar")) {
+            || !makePath(jarPath, MAX_PATH, appPath, L"\\ai-coding-client.jar")) {
         showError(L"Unable to prepare the portable application launcher.");
         return 1;
     }
@@ -241,7 +252,7 @@ static int applicationMain(void) {
             || !appendWide(launchCommand, sizeof(launchCommand) / sizeof(wchar_t), L"\"")
             || !CreateProcessW(javawPath, launchCommand, NULL, NULL, FALSE, 0,
             NULL, appPath, &startup, &process)) {
-        showError(L"AI Coding for Win7 could not be started.");
+        showError(L"DongAn CodeWise could not be started.");
         return 1;
     }
     CloseHandle(process.hThread);

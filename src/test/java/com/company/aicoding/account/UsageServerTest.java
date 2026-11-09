@@ -26,6 +26,15 @@ public class UsageServerTest {
     }
     private JsonNode user()throws Exception{call("/api/admin/users",admin,map("username","tester","displayName","测试人员","password","UserPassword-1234"));assertEquals(200,status);return call("/api/login","",map("username","tester","password","UserPassword-1234"));}
     private Map<String,Object> event(String kind,int seconds){return map("id",UUID.randomUUID().toString(),"kind",kind,"time",System.currentTimeMillis(),"seconds",seconds);}
+    @Test public void acceptsEightCharacterPasswordsAndRejectsSeven()throws Exception{
+        call("/api/register","",map("name","八位测试","employeeNo","eightchars","password","1234567"));assertEquals(400,status);
+        call("/api/register","",map("name","八位测试","employeeNo","eightchars","password","12345678"));assertEquals(200,status);
+        call("/api/login","",map("username","eightchars","password","12345678"));assertEquals(200,status);
+        call("/api/password-reset","",map("employeeNo","eightchars","newPassword","7654321"));assertEquals(400,status);
+        call("/api/password-reset","",map("employeeNo","eightchars","newPassword","87654321"));assertEquals(200,status);
+        String id=pendingReset();call("/api/admin/password-reset-review",admin,map("id",id,"approve",true));assertEquals(200,status);
+        call("/api/login","",map("username","eightchars","password","87654321"));assertEquals(200,status);
+    }
     @Test public void roleAndIngestionCredentialsAreSeparated()throws Exception{
         call("/api/admin/stats","",null);assertEquals(401,status);
         JsonNode u=user();call("/api/admin/stats",u.path("token").asText(),null);assertEquals(403,status);

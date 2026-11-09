@@ -12,17 +12,18 @@ export class Tasks {
     const job=[...this.active.values()].find(value=>value.metadataRoot===meta);
     return job?{...structuredClone(job.state),waitMs:Math.max(0,performance.now()-job.waitStarted)}:readJson(path.join(meta,'chat.json'),{messages:[],status:'idle'});
   }
-  async start(key,projectRoot,metadataRoot,text,images,skills=[],executionAuthorized=false,database=null) {
+  async start(key,projectRoot,metadataRoot,text,images,skills=[],executionAuthorized=false,database=null,turnModel=null) {
     if(this.running(key)) throw new HttpError(409,'当前项目已有任务，请等待完成或点击停止');
     if(this.active.size + this.starting.size >= this.config.maxConcurrentTasks) throw new HttpError(429,'服务器任务较多，请稍后再试');
     if(!this.config.model.baseUrl || !this.config.model.name) throw new HttpError(400,'请先让管理员在模型设置中配置接口地址和模型名称');
     this.starting.add(key);
-    try { return await this.startReserved(key,projectRoot,metadataRoot,text,images,skills,executionAuthorized,database); }
+    try { return await this.startReserved(key,projectRoot,metadataRoot,text,images,skills,executionAuthorized,database,turnModel); }
     finally { this.starting.delete(key); }
   }
-  async startReserved(key,projectRoot,metadataRoot,text,images,skills,executionAuthorized,database) {
+  async startReserved(key,projectRoot,metadataRoot,text,images,skills,executionAuthorized,database,turnModel) {
+    const model=turnModel||this.config.model;
     const state = await this.state(metadataRoot);
-    const turn = { id:id(),user:text,images:images.map(i=>i.name),skills:skills.map(s=>s.name),executionAuthorized,assistant:'',trace:[],createdAt:new Date().toISOString(),status:'running',metrics:{modelSteps:[],toolCalls:[],usageSamples:0,inputTokens:0,outputTokens:0} };
+    const turn = { id:id(),user:text,images:images.map(i=>i.name),skills:skills.map(s=>s.name),executionAuthorized,thinkingRequested:!!(model.thinkingFormat&&model.thinkingFormat!=='none'&&model.thinkingEnabled===true),thinking:'',assistant:'',trace:[],createdAt:new Date().toISOString(),status:'running',metrics:{modelSteps:[],toolCalls:[],usageSamples:0,inputTokens:0,outputTokens:0} };
     state.messages.push(turn); state.status = 'running';
     await atomicJson(path.join(metadataRoot,'chat.json'),state);
     const child = fork(worker,[],{cwd:projectRoot,stdio:['ignore','pipe','pipe','ipc'],env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,LANG:'C.UTF-8'}});
@@ -72,6 +73,7 @@ export class Tasks {
         const frame=message.frame;
         if(frame.type==='chunk'&&['text-delta','reasoning-delta','tool-call-delta'].includes(frame.chunk?.type)){armIdle();if(job.modelStep&&job.modelStep.firstDeltaMs===undefined)job.modelStep.firstDeltaMs=Date.now()-job.modelStep.started;if(frame.chunk.type==='text-delta'&&turn.metrics.firstTextMs===undefined)turn.metrics.firstTextMs=Date.now()-job.started;}
         if(frame.type==='start')turn.streaming='';
+        else if(frame.type==='chunk' && frame.chunk?.type==='reasoning-delta'){turn.thinking=(turn.thinking+frame.chunk.text).slice(-100000);if(!job.streamTimer)job.streamTimer=setTimeout(()=>{job.streamTimer=null;save();},200);}
         else if(frame.type==='chunk' && frame.chunk?.type==='text-delta') {
           turn.streaming=(turn.streaming||'')+frame.chunk.text;
           if(!job.streamTimer)job.streamTimer=setTimeout(()=>{job.streamTimer=null;save();},200);
@@ -115,7 +117,7 @@ export class Tasks {
     });
     const session = await readJson(path.join(metadataRoot,'session.json'),null) || {id:id()};
     await atomicJson(path.join(metadataRoot,'session.json'),session);
-    child.send({type:'boot',options:{projectRoot,metadataRoot,model:this.config.model,sessionId:session.id,maxFiles:this.config.maxFiles,skills,execution:this.config.execution,executionAuthorized,database}});
+    child.send({type:'boot',options:{projectRoot,metadataRoot,model,sessionId:session.id,maxFiles:this.config.maxFiles,skills,execution:this.config.execution,executionAuthorized,database}});
     return {taskId:turn.id};
   }
   async stop(key) {

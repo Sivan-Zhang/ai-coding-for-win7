@@ -2,19 +2,22 @@ param([string]$Request,[string]$Result)
 $ErrorActionPreference='Stop'
 $app=$null; $document=$null; $quit=$false
 $utf8=New-Object System.Text.UTF8Encoding($false)
-Add-Type -AssemblyName System.Web.Extensions
+try { Add-Type -AssemblyName System.Web.Extensions } catch { [Console]::Error.WriteLine('BOOTSTRAP System.Web.Extensions / .NET initialization failed: '+$_.Exception.Message);exit 2 }
 $json=New-Object System.Web.Script.Serialization.JavaScriptSerializer
 $json.MaxJsonLength=20971520
 function New-OfficeApplication($name){
- $instance=New-Object -ComObject $name
- $pointer=[Runtime.InteropServices.Marshal]::GetIUnknownForObject($instance)
- try{return [Runtime.InteropServices.Marshal]::GetUniqueObjectForIUnknown($pointer)}finally{[void][Runtime.InteropServices.Marshal]::Release($pointer)}
+ $names=@($name,($name+'.14'));if($name -eq 'Word.Application'){$names+=@('KWPS.Application','WPS.Application')}elseif($name -eq 'Excel.Application'){$names+=@('KET.Application','ET.Application')}else{$names+=@('KWPP.Application','WPP.Application')}
+ if($spec.ContainsKey('engine') -and $spec['engine'] -eq 'wps'){$names=@($names | Where-Object {$_ -ne $name -and $_ -ne ($name+'.14')})}
+ $errors=@();foreach($candidate in $names){try{$instance=New-Object -ComObject $candidate;$pointer=[Runtime.InteropServices.Marshal]::GetIUnknownForObject($instance);try{return [Runtime.InteropServices.Marshal]::GetUniqueObjectForIUnknown($pointer)}finally{[void][Runtime.InteropServices.Marshal]::Release($pointer)}}catch{$errors+=($candidate+': '+$_.Exception.Message)}};throw ($errors -join '; ')
 }
+
 try {
  $spec=$json.DeserializeObject([IO.File]::ReadAllText($Request,$utf8)); $op=[string]$spec['op']
  if($op -eq 'environment') {
   $available=@{};$servers=@{};foreach($name in @('Word.Application','Excel.Application','PowerPoint.Application')){$available[$name]=$false;$key=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($name+'\CLSID');if($key -eq $null){$key=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey('Wow6432Node\'+$name+'\CLSID')};if($key -ne $null){$id=[string]$key.GetValue('');$key.Close();if($id -ne ''){$server=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey('CLSID\'+$id+'\LocalServer32');if($server -eq $null){$server=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey('Wow6432Node\CLSID\'+$id+'\LocalServer32')};if($server -ne $null){$value=[string]$server.GetValue('');$server.Close();$available[$name]=($value -ne '');$servers[$name]=$value}}}}
-  $response=@{ok=$true;registered=$available;servers=$servers;note='Registry probe only; real opening/rendering must still succeed.'}
+  foreach($name in @('Word.Application','Excel.Application','PowerPoint.Application')){$legacy=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($name+'.14\CLSID');if($legacy -ne $null){$legacy.Close();$available[$name]=$true;$available[$name+'.14']=$true}}
+  foreach($pair in @(@('Word.Application','KWPS.Application','WPS.Application'),@('Excel.Application','KET.Application','ET.Application'),@('PowerPoint.Application','KWPP.Application','WPP.Application'))){foreach($name in $pair){$key=[Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey($name+'\CLSID');if($key -ne $null){$key.Close();$available[$pair[0]]=$true;$available[$name]=$true}}}
+  $response=@{ok=$true;registered=$available;servers=$servers;powershell=$PSVersionTable.PSVersion.ToString();processBits=([IntPtr]::Size*8);clr=[Environment]::Version.ToString();executionPolicy=[string](Get-ExecutionPolicy);windows=[Environment]::OSVersion.VersionString;note='Registry probe only; real opening/rendering must still succeed.'}
  } else {
   $file=[string]$spec['file'];$output=[string]$spec['output'];$ext=[IO.Path]::GetExtension($file).ToLower();$readonly=($op -eq 'inspect' -or $op -eq 'render');$items=New-Object Collections.ArrayList
   if($ext -eq '.pptx' -or $ext -eq '.potx') {

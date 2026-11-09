@@ -13,6 +13,7 @@ final class ConversationTextPane extends JTextPane {
     private JButton latest;
     void pauseFollowing(){follow=false;if(latest!=null)latest.setVisible(true);}
     void attachScroll(JScrollPane scroll,JButton button){
+        QuietScrollbars.install(scroll);
         latest=button;button.setVisible(false);button.addActionListener(e->{follow=true;button.setVisible(false);scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());});
         scroll.addMouseWheelListener(e->{if(!e.isControlDown()&&e.getWheelRotation()<0)pauseFollowing();});
         scroll.getVerticalScrollBar().addAdjustmentListener(e->{if(e.getValueIsAdjusting()){
@@ -31,7 +32,7 @@ final class ConversationTextPane extends JTextPane {
                             public void paint(Graphics graphics,Shape allocation){
                                 if(Boolean.TRUE.equals(getAttributes().getAttribute("userBubble"))){
                                     Rectangle r=allocation.getBounds();int left=(int)StyleConstants.getLeftIndent(getAttributes()),right=(int)StyleConstants.getRightIndent(getAttributes());
-                                    Graphics g=graphics.create();try{g.setColor(new Color(239,246,255));g.fillRoundRect(r.x+Math.max(0,left-8),r.y,Math.max(0,r.width-left-right+8),r.height,16,16);}finally{g.dispose();}
+                                    Graphics g=graphics.create();try{g.setColor(new Color(226,238,254));g.fillRoundRect(r.x+Math.max(0,left-8),r.y,Math.max(0,r.width-left-right+8),r.height,16,16);}finally{g.dispose();}
                                 }super.paint(graphics,allocation);
                             }
                             public float getMaximumSpan(int axis) {

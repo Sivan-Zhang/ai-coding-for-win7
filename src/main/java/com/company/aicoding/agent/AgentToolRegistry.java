@@ -29,6 +29,8 @@ public class AgentToolRegistry {
         register(new AgentTool(){public String getName(){return "environmentInfo";}public String getDescription(){return "探测本机系统、Java、PATH 中可用开发命令和项目构建文件，不执行安装";}public String execute(File root,AgentAction action){
             StringBuilder out=new StringBuilder("OS="+System.getProperty("os.name")+"; Java="+System.getProperty("java.version")+"\n");
             String path=System.getenv("PATH");
+            out.append(PythonRuntime.describe()).append('\n');
+            out.append(PythonHealthCheck.report(false)).append('\n');
             for(String name:new String[]{"java","javac","mvn","gradle","node","npm","python","py","git","svn","powershell","dotnet","cmake","gcc"}){
                 boolean found=false;if(path!=null)for(String directory:path.split(java.util.regex.Pattern.quote(File.pathSeparator))){for(String ext:new String[]{".exe",".cmd",".bat",""})if(new File(directory.replace("\"",""),name+ext).isFile()){out.append(name).append(" 可用\n");found=true;break;}if(found)break;}if(!found)out.append(name).append(" 未在PATH找到（不等于未安装）\n");
             }

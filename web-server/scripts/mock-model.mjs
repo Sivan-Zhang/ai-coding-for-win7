@@ -2,10 +2,10 @@
 import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-export function createMockModel() {
+export function createMockModel(options={}) {
   const requests=[];
   const server=http.createServer(async(req,res)=>{
-    if(req.url==='/v1/models'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:[{id:'codewise-test-model'}]}));return;}
+    if(req.url==='/v1/models'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:[{id:'codewise-test-model',...(options.contextWindow?{max_model_len:options.contextWindow}:{})}]}));return;}
     if(req.url!=='/v1/chat/completions'){res.writeHead(404);res.end();return;}
     let raw='';for await(const chunk of req)raw+=chunk;
     const body=JSON.parse(raw);requests.push(body);
@@ -35,6 +35,7 @@ export function createMockModel() {
     res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
     const base={id:'mock-'+requests.length,object:'chat.completion.chunk',created:Math.floor(Date.now()/1000),model:body.model};
     const delta=tool?{role:'assistant',tool_calls:[{index:0,id:message.tool_calls[0].id,type:'function',function:tool}]}:{role:'assistant',content:answer};
+    if(text.includes('思考协议测试'))res.write('data: '+JSON.stringify({...base,choices:[{index:0,delta:{role:'assistant',reasoning_content:'这是测试思考片段，不是实际模型推理。'},finish_reason:null}]})+'\n\n');
     res.write('data: '+JSON.stringify({...base,choices:[{index:0,delta,finish_reason:null}]})+'\n\n');
     res.write('data: '+JSON.stringify({...base,choices:[{index:0,delta:{},finish_reason:finishReason||(tool?'tool_calls':'stop')}],usage:{prompt_tokens:80,completion_tokens:30,total_tokens:110}})+'\n\n');res.end('data: [DONE]\n\n');
   });

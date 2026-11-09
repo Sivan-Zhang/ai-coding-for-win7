@@ -8,7 +8,7 @@ import {promisify} from 'node:util';
 import yauzl from 'yauzl';
 const root=fileURLToPath(new URL('../',import.meta.url)),release=path.join(root,'release');
 const version=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).version;
-const names=['AI-Coding-for-Win7-Web-'+version+'-windows-x64','AI-Coding-for-Win7-Web-'+version+'-linux-x64'];
+const names=['DongAn-CodeWise-Web-'+version+'-windows-x64','DongAn-CodeWise-Web-'+version+'-linux-x64'];
 const sum=async file=>{const hash=createHash('sha256');for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest('hex');};
 const expected=new Map((await fs.readFile(path.join(release,'SHA256SUMS.txt'),'utf8')).trim().split(/\r?\n/).map(l=>[l.slice(66),l.slice(0,64)]));
 for(const name of names){

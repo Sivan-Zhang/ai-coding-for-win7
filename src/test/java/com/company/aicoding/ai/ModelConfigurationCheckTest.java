@@ -19,7 +19,7 @@ public class ModelConfigurationCheckTest {
         assertNotNull(ModelConfigurationCheck.problem(config("file:///tmp/a", "Qwen")));
     }
     @Test public void allowsPrivateServicesWithoutApiKeys() {
-        assertNull(ModelConfigurationCheck.problem(config("http://127.0.0.1:12000/v1", "Qwen3.8-27B")));
+        assertNull(ModelConfigurationCheck.problem(config("http://20.14.3.131:12000/v1", "Qwen3.8-27B")));
     }
     @Test public void distinguishesAuthenticationFromBusyAndConnectionFailures() {
         assertTrue(ModelConfigurationCheck.failureHint(new ModelServiceException(401, "secret diagnostic")).contains("API Key"));

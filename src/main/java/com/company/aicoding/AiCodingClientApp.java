@@ -14,6 +14,8 @@ import com.formdev.flatlaf.util.UIScale;
 public class AiCodingClientApp {
     public static void main(String[] args) {
         final AppConfig startupConfig = AppConfig.load();
+        Thread pythonCheck=new Thread(()->com.company.aicoding.agent.PythonHealthCheck.report(false),"python-environment-check");
+        pythonCheck.setDaemon(true);pythonCheck.start();
         configureHighDpiScale(startupConfig.getUiScalePercent());
         SwingUtilities.invokeLater(new Runnable() {
             @Override

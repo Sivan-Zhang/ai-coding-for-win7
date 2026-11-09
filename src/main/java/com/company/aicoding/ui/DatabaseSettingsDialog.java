@@ -510,7 +510,7 @@ public class DatabaseSettingsDialog extends JDialog {
                 parsePositiveInt(maxRowsField.getText(), "最大返回行数"),
                 parsePositiveInt(timeoutField.getText(), "查询超时"), config.getAgentMaxTurns(),
                 config.getMaxContextChars(), config.getCodingConventionDocumentPath(), config.getUiScalePercent(),
-                type.name(), config.getDigitalGenericTemplateSvnUrl(), config.getSvnClientExecutablePath())
+                type.name(), config.getDigitalDonganTemplateSvnUrl(), config.getSvnClientExecutablePath())
                 .withThinking(config.isThinkingEnabled(), config.getThinkingParameterFormat(), config.getThinkingCustomTemplate())
                 .withContextBudget(config.getContextWindowTokens(), config.getModelWindowTokens(), config.isAutoDetectModelWindow())
                 .withDatabaseRole(url.startsWith("jdbc:oracle:")?(roleBox.getSelectedIndex()==1?"SYSDBA":roleBox.getSelectedIndex()==2?"SYSOPER":"NORMAL"):"NORMAL").withAutoApproveAgentActions(config.isAutoApproveAgentActions());

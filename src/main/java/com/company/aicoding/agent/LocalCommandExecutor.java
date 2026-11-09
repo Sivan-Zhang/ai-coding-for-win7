@@ -154,6 +154,7 @@ public class LocalCommandExecutor {
         ProcessBuilder builder = new ProcessBuilder("cmd.exe", "/d", "/s", "/c", command.trim());
         builder.directory(projectRoot.getCanonicalFile());
         builder.redirectErrorStream(true);
+        PythonRuntime.apply(builder);
         return builder.start();
     }
 

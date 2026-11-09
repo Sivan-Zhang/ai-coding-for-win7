@@ -14,7 +14,7 @@ public class AppConfigTest {
     @Test public void agentAuthorizationSurvivesCopiesAndStorage()throws Exception{
         AppConfig base=new AppConfig("http://server/v1","","qwen",90,.2,4096,true,0,0);
         assertEquals(false,base.isAutoApproveAgentActions());
-        AppConfig updated=base.withAutoApproveAgentActions(true).withThinking(false,"qwen",null).withContextBudget(32768,32768,false).withDigitalGenericTemplateSvnUrl("http://svn/project");
+        AppConfig updated=base.withAutoApproveAgentActions(true).withThinking(false,"qwen",null).withContextBudget(32768,32768,false).withDigitalDonganTemplateSvnUrl("http://svn/project");
         File file=temporaryFolder.newFile("authorization.properties");updated.save(file);assertEquals(true,AppConfig.load(file).isAutoApproveAgentActions());
     }
     @Rule
@@ -110,17 +110,17 @@ public class AppConfigTest {
     }
 
     @Test
-    public void savesAndLoadsDigitalGenericTemplateSvnUrl() throws Exception {
+    public void savesAndLoadsDigitalDonganTemplateSvnUrl() throws Exception {
         File file = temporaryFolder.newFile("template-svn.properties");
         AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
                 60, 0.2d, 8192, true, 1000L, 2000L,
                 false, "", "", "", "", "", "", 200, 30,
-                6, 30000, "", 100, "", "http://svn.example.local/templates/digital-generic");
+                6, 30000, "", 100, "", "http://svn.example.local/templates/digital-dongan");
 
         original.save(file);
 
-        assertEquals("http://svn.example.local/templates/digital-generic",
-                AppConfig.load(file).getDigitalGenericTemplateSvnUrl());
+        assertEquals("http://svn.example.local/templates/digital-dongan",
+                AppConfig.load(file).getDigitalDonganTemplateSvnUrl());
     }
 
     @Test
@@ -128,15 +128,15 @@ public class AppConfigTest {
         AppConfig original = new AppConfig("http://server/v1", "", "Qwen3-32B",
                 60, 0.2d, 8192, true, 1000L, 2000L);
 
-        AppConfig changed = original.withDigitalGenericTemplateSvnUrl("http://svn.example.local/new-template");
+        AppConfig changed = original.withDigitalDonganTemplateSvnUrl("http://svn.example.local/new-template");
 
-        assertEquals("http://svn.example.local/new-template", changed.getDigitalGenericTemplateSvnUrl());
+        assertEquals("http://svn.example.local/new-template", changed.getDigitalDonganTemplateSvnUrl());
         assertEquals(original.getApiBaseUrl(), changed.getApiBaseUrl());
     }
     @Test public void contextBudgetSurvivesSettingsThinkingAndTemplateCopies() throws Exception {
         AppConfig original=AppConfig.load(new File(temporaryFolder.getRoot(),"none.properties"))
                 .withContextBudget(131072,65536,false).withThinking(true,"flat",null)
-                .withDigitalGenericTemplateSvnUrl("http://svn/template");
+                .withDigitalDonganTemplateSvnUrl("http://svn/template");
         File saved=temporaryFolder.newFile("token-budget.properties");original.save(saved);
         AppConfig loaded=AppConfig.load(saved);
         assertEquals(131072,loaded.getContextWindowTokens());assertEquals(65536,loaded.getModelWindowTokens());
@@ -160,7 +160,7 @@ public class AppConfigTest {
         }
 
         AppConfig loaded = AppConfig.load(file);
-        assertEquals("jdbc:h2:file:./demo-database/generic-codewise-demo-v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+        assertEquals("jdbc:h2:file:./demo-database/dongan-codewise-demo-v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
                 loaded.getDatabaseJdbcUrl());
         assertEquals("sa", loaded.getDatabaseUsername());
         assertEquals("", loaded.getDatabasePassword());

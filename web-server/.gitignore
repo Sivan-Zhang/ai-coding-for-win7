@@ -1,0 +1,14 @@
+node_modules/
+data/
+release/
+*.tgz
+runtime/
+config.local.json
+test-results/
+.build-cache/
+logs/
+server.*.log
+bridge/target/
+bridge/codewise-bridge.jar
+bridge/test-fixture.jar
+bridge/drivers/

@@ -10,6 +10,14 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class RequestContextManagerTest {
+    @Test public void knowledgeReferencesCanShrinkWithoutDroppingUserGoal()throws Exception{
+        String goal="用户目标：\n请假需要谁审批\n\n";
+        String prompt=goal+"[本地知识库自动检索：参考]\n"+repeat("来源：审批制度，部门领导确认。",1500);
+        RequestContextManager manager=new RequestContextManager(config);
+        Map<String,Object> ready=manager.prepare(request(Collections.singletonList(message("user",prompt))));
+        String compact=((Map<?,?>)((List<?>)ready.get("messages")).get(0)).get("content").toString();
+        assertTrue(compact.startsWith(goal));assertTrue(compact.length()<prompt.length());
+    }
     @Test public void shrinksOutputReservationForProtectedInput() throws Exception {
         RequestContextManager manager = new RequestContextManager(config);
         Map<String,Object> ready = manager.prepare(request(Collections.singletonList(message("user", repeat("x", 5000)))));

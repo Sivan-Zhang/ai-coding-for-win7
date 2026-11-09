@@ -1,5 +1,6 @@
 param(
     [switch]$SkipBuild,
+    [switch]$BuildExe,
     [string]$BuildDirectory = "target"
 )
 
@@ -7,9 +8,10 @@ $ErrorActionPreference = "Stop"
 
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $dist = Join-Path $root "dist"
-$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-for-win7-1.8.1.jar")
-$distJar = Join-Path $dist "ai-coding-for-win7-1.8.1.jar"
-$portableJar = Join-Path $dist "ai-coding-for-win7.jar"
+$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-client-1.8.1.jar")
+$targetExe = Join-Path $root (Join-Path $BuildDirectory "ai-coding-client.exe")
+$distJar = Join-Path $dist "ai-coding-client-1.8.1.jar"
+$distExe = Join-Path $dist "ai-coding-client.exe"
 $logs = Join-Path $dist "logs"
 $bundledJre = Join-Path $root "jre8"
 $bundledJava = Join-Path $bundledJre "bin\java.exe"
@@ -17,7 +19,11 @@ $bundledJava = Join-Path $bundledJre "bin\java.exe"
 if (-not $SkipBuild) {
     Push-Location $root
     try {
-        mvn clean package
+        if ($BuildExe) {
+            mvn -Pexe clean verify
+        } else {
+            mvn clean package
+        }
     } finally {
         Pop-Location
     }
@@ -63,15 +69,16 @@ New-Item -ItemType Directory -Force -Path $dist | Out-Null
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 
 Copy-Item -LiteralPath $targetJar -Destination $distJar
-Copy-Item -LiteralPath $targetJar -Destination $portableJar
-if (Test-Path -LiteralPath (Join-Path $root "config.properties")) {
-    Copy-Item -LiteralPath (Join-Path $root "config.properties") -Destination (Join-Path $dist "config.properties")
-} else {
-    Copy-Item -LiteralPath (Join-Path $root "config.example.properties") -Destination (Join-Path $dist "config.properties")
+if (Test-Path $targetExe) {
+    Copy-Item -LiteralPath $targetExe -Destination $distExe
 }
+Copy-Item -LiteralPath (Join-Path $root "config.properties") -Destination (Join-Path $dist "config.properties")
 Copy-Item -LiteralPath (Join-Path $root "run.bat") -Destination (Join-Path $dist "run.bat")
+Copy-Item -LiteralPath (Join-Path $root "launch-hidden.vbs") -Destination (Join-Path $dist "launch-hidden.vbs")
 Copy-Item -LiteralPath (Join-Path $root "run-console.bat") -Destination (Join-Path $dist "run-console.bat")
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "launch4j.xml") -Destination (Join-Path $dist "launch4j.xml")
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination (Join-Path $dist "README.md")
+Copy-Item -LiteralPath (Join-Path $root "ACCEPTANCE.md") -Destination (Join-Path $dist "ACCEPTANCE.md")
 Copy-Item -LiteralPath (Join-Path $root "RELEASE_NOTES.md") -Destination (Join-Path $dist "RELEASE_NOTES.md")
 
 if (Test-Path (Join-Path $root "tools\tesseract")) {

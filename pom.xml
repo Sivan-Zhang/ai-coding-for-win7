@@ -4,12 +4,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.company.aicoding</groupId>
-    <artifactId>ai-coding-for-win7</artifactId>
+    <artifactId>ai-coding-client</artifactId>
     <version>1.8.1</version>
     <packaging>jar</packaging>
 
-    <name>AI Coding for Win7</name>
-    <description>AI Coding for Win7 (AI Coding for Win7), a Windows 7 compatible AI coding client.</description>
+    <name>DongAn CodeWise</name>
+    <description>DongAn CodeWise (东安智码), a Windows 7 compatible AI coding client.</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -104,7 +104,7 @@
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <filters>
                                 <filter>
-                                    <artifact>com.company.aicoding:ai-coding-for-win7</artifact>
+                                    <artifact>com.company.aicoding:ai-coding-client</artifact>
                                     <excludes>
                                         <exclude>branding/opening-animation.gif</exclude>
                                         <exclude>com/company/aicoding/ui/SplashWindow*.class</exclude>
@@ -146,9 +146,9 @@
                             <headerType>gui</headerType>
                             <dontWrapJar>false</dontWrapJar>
                             <jar>${project.build.directory}/${project.build.finalName}.jar</jar>
-                            <outfile>${project.build.directory}/ai-coding-for-win7.exe</outfile>
+                            <outfile>${project.build.directory}/ai-coding-client.exe</outfile>
                             <icon>packaging/softwarelogo.ico</icon>
-                            <errTitle>AI Coding for Win7</errTitle>
+                            <errTitle>DongAn CodeWise</errTitle>
                             <chdir>.</chdir>
                             <priority>normal</priority>
                             <downloadUrl>https://bell-sw.com/pages/downloads/#jdk-8-lts</downloadUrl>
@@ -162,13 +162,13 @@
                             <versionInfo>
                                 <fileVersion>1.8.1.0</fileVersion>
                                 <txtFileVersion>1.8.1</txtFileVersion>
-                                <fileDescription>AI Coding for Win7</fileDescription>
+                                <fileDescription>DongAn CodeWise</fileDescription>
                                 <copyright>Internal</copyright>
                                 <productVersion>1.8.1.0</productVersion>
                                 <txtProductVersion>1.8.1</txtProductVersion>
-                                <productName>AI Coding for Win7</productName>
-                                <internalName>ai-coding-for-win7</internalName>
-                                <originalFilename>ai-coding-for-win7.exe</originalFilename>
+                                <productName>DongAn CodeWise</productName>
+                                <internalName>ai-coding-client</internalName>
+                                <originalFilename>ai-coding-client.exe</originalFilename>
                             </versionInfo>
                         </configuration>
                     </plugin>

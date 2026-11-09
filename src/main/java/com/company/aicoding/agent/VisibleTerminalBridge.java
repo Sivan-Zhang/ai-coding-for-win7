@@ -103,7 +103,7 @@ public final class VisibleTerminalBridge {
                 + scriptFile.toAbsolutePath().toString() + "\"";
         // javaw/Swing has no parent console. START forces a new foreground cmd window,
         // rather than letting the command inherit an invisible background host.
-        String visibleCommand = "start \"AI Coding for Win7命令\" /wait cmd.exe /d /k " + launch;
+        String visibleCommand = "start \"东安智码命令\" /wait cmd.exe /d /k " + launch;
         Process terminal = new ProcessBuilder("cmd.exe", "/d", "/c", visibleCommand)
                 .directory(root).start();
         return new Session(UUID.randomUUID().toString(), root, command.trim(), terminal, normalizeTimeout(requestedTimeout),
@@ -124,7 +124,7 @@ public final class VisibleTerminalBridge {
                 + "$code = $LASTEXITCODE\r\n"
                 + "Set-Content -LiteralPath '" + ps(statusFile.toAbsolutePath().toString())
                 + "' -Value ('exitCode=' + $code) -Encoding ASCII\r\n"
-                + "Write-Host ('[AI Coding for Win7] 命令已结束，退出码：' + $code)\r\n"
+                + "Write-Host ('[东安智码] 命令已结束，退出码：' + $code)\r\n"
                 + "exit $code\r\n";
         byte[] content = script.getBytes(StandardCharsets.UTF_16LE);
         OutputStream output = Files.newOutputStream(scriptFile);

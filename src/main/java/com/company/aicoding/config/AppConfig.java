@@ -15,8 +15,8 @@ public class AppConfig {
     public AppConfig withAutoApproveAgentActions(boolean value){AppConfig copy=withThinking(isThinkingEnabled(),thinkingParameterFormat,thinkingCustomTemplate);copy.autoApproveAgentActions=value;return copy;}
     private String databaseRole = "NORMAL";
     private static final int DEFAULT_MAX_TOKENS = 8192;
-    public static final String DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL =
-            "http://127.0.0.1:8091/svn/example/front-demo";
+    public static final String DEFAULT_DIGITAL_DONGAN_TEMPLATE_SVN_URL =
+            "http://20.14.2.161:8091/svn/DigitalDa_PT/发布区/front-demo";
     // A typo such as 819200 can make a vLLM request exceed the server context window.
     private static final int MAX_REASONABLE_MAX_TOKENS = 65536;
     public static final File DEFAULT_FILE = new File(
@@ -51,7 +51,7 @@ public class AppConfig {
     private final int maxContextChars;
     private final String codingConventionDocumentPath;
     private final int uiScalePercent;
-    private final String digitalGenericTemplateSvnUrl;
+    private final String digitalDonganTemplateSvnUrl;
     private final String svnClientExecutablePath;
 
     public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
@@ -126,7 +126,7 @@ public class AppConfig {
                 maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass, databaseDriverJar,
                 databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema, databaseMaxRows,
                 databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars, codingConventionDocumentPath,
-                uiScalePercent, databaseType, DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL);
+                uiScalePercent, databaseType, DEFAULT_DIGITAL_DONGAN_TEMPLATE_SVN_URL);
     }
 
     public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
@@ -136,12 +136,12 @@ public class AppConfig {
                      String databaseUsername, String databasePassword, String databaseSchema,
                      int databaseMaxRows, int databaseQueryTimeoutSeconds,
                      int agentMaxTurns, int maxContextChars, String codingConventionDocumentPath,
-                     int uiScalePercent, String databaseType, String digitalGenericTemplateSvnUrl) {
+                     int uiScalePercent, String databaseType, String digitalDonganTemplateSvnUrl) {
         this(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens, disableQwenThinking,
                 maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass, databaseDriverJar,
                 databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema, databaseMaxRows,
                 databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars, codingConventionDocumentPath,
-                uiScalePercent, databaseType, digitalGenericTemplateSvnUrl, "");
+                uiScalePercent, databaseType, digitalDonganTemplateSvnUrl, "");
     }
 
     public AppConfig(String apiBaseUrl, String apiKey, String model, int timeoutSeconds,
@@ -151,7 +151,7 @@ public class AppConfig {
                      String databaseUsername, String databasePassword, String databaseSchema,
                      int databaseMaxRows, int databaseQueryTimeoutSeconds,
                      int agentMaxTurns, int maxContextChars, String codingConventionDocumentPath,
-                     int uiScalePercent, String databaseType, String digitalGenericTemplateSvnUrl,
+                     int uiScalePercent, String databaseType, String digitalDonganTemplateSvnUrl,
                      String svnClientExecutablePath) {
         this.apiBaseUrl = trimTrailingSlash(apiBaseUrl);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -176,8 +176,8 @@ public class AppConfig {
         this.maxContextChars = maxContextChars <= 0 ? 30000 : maxContextChars;
         this.codingConventionDocumentPath = safeTrim(codingConventionDocumentPath);
         this.uiScalePercent = normalizeUiScalePercent(uiScalePercent);
-        this.digitalGenericTemplateSvnUrl = safeTrim(digitalGenericTemplateSvnUrl).length() == 0
-                ? DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL : safeTrim(digitalGenericTemplateSvnUrl);
+        this.digitalDonganTemplateSvnUrl = safeTrim(digitalDonganTemplateSvnUrl).length() == 0
+                ? DEFAULT_DIGITAL_DONGAN_TEMPLATE_SVN_URL : safeTrim(digitalDonganTemplateSvnUrl);
         this.svnClientExecutablePath = safeTrim(svnClientExecutablePath);
     }
 
@@ -251,7 +251,7 @@ public class AppConfig {
                 properties.getProperty("coding.conventionDocumentPath", ""),
                 parseInt(properties.getProperty("ui.scalePercent"), 0),
                 properties.getProperty("db.type", ""),
-                properties.getProperty("project.digitalGenericTemplateSvnUrl", DEFAULT_DIGITAL_GENERIC_TEMPLATE_SVN_URL),
+                properties.getProperty("project.digitalDonganTemplateSvnUrl", DEFAULT_DIGITAL_DONGAN_TEMPLATE_SVN_URL),
                 properties.getProperty("project.svnClientExecutablePath", "")
         );
         loaded.thinkingParameterFormat = properties.getProperty("api.thinkingParameterFormat", "qwen");
@@ -313,7 +313,7 @@ public class AppConfig {
         properties.setProperty("limits.maxContextChars", String.valueOf(maxContextChars));
         properties.setProperty("coding.conventionDocumentPath", codingConventionDocumentPath);
         properties.setProperty("ui.scalePercent", String.valueOf(uiScalePercent));
-        properties.setProperty("project.digitalGenericTemplateSvnUrl", digitalGenericTemplateSvnUrl);
+        properties.setProperty("project.digitalDonganTemplateSvnUrl", digitalDonganTemplateSvnUrl);
         properties.setProperty("project.svnClientExecutablePath", svnClientExecutablePath);
 
         OutputStream outputStream = null;
@@ -323,7 +323,7 @@ public class AppConfig {
                 throw new java.io.IOException("Cannot create config directory: " + parent);
             }
             outputStream = new FileOutputStream(file);
-            properties.store(outputStream, "AI Coding for Win7 configuration");
+            properties.store(outputStream, "DongAn CodeWise configuration");
         } finally {
             if (outputStream != null) {
                 outputStream.close();
@@ -467,8 +467,8 @@ public class AppConfig {
         return uiScalePercent;
     }
 
-    public String getDigitalGenericTemplateSvnUrl() {
-        return digitalGenericTemplateSvnUrl;
+    public String getDigitalDonganTemplateSvnUrl() {
+        return digitalDonganTemplateSvnUrl;
     }
 
     public String getSvnClientExecutablePath() {
@@ -476,7 +476,7 @@ public class AppConfig {
     }
 
     /** Keeps a changed template address for the next project creation as well. */
-    public AppConfig withDigitalGenericTemplateSvnUrl(String templateSvnUrl) {
+    public AppConfig withDigitalDonganTemplateSvnUrl(String templateSvnUrl) {
         return new AppConfig(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens,
                 disableQwenThinking, maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass,
                 databaseDriverJar, databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
@@ -495,7 +495,7 @@ public class AppConfig {
                 !enabled, maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass,
                 databaseDriverJar, databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
                 databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
-                codingConventionDocumentPath, uiScalePercent, databaseType, digitalGenericTemplateSvnUrl,
+                codingConventionDocumentPath, uiScalePercent, databaseType, digitalDonganTemplateSvnUrl,
                 svnClientExecutablePath);
         copy.thinkingParameterFormat = format == null ? "qwen" : format;
         copy.thinkingCustomTemplate = template == null ? com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE : template;

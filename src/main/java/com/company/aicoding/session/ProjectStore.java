@@ -137,7 +137,7 @@ public class ProjectStore {
         for (ConversationRecord conversation : conversations) {
             if (conversationId.equals(conversation.getId())) {
                 conversation.setTitle(normalizeTitle(title));
-                conversation.setUpdatedAt(System.currentTimeMillis());
+                
                 saveConversations(projectId, conversations);
                 return;
             }
@@ -192,7 +192,8 @@ public class ProjectStore {
         ensureConversationDir(projectId, conversationId);
         objectMapper.writerWithDefaultPrettyPrinter().writeValue(
                 conversationMessagesFile(projectId, conversationId), messages);
-        touchConversation(projectId, conversationId);
+        long lastMessageAt=0;for(ConversationMessage message:messages)lastMessageAt=Math.max(lastMessageAt,message.getTimestamp());
+        touchConversation(projectId, conversationId,lastMessageAt);
     }
 
     public String loadConversationSummary(String projectId) {
@@ -324,11 +325,11 @@ public class ProjectStore {
         return conversations.isEmpty() ? createConversation(projectId, "新对话") : conversations.get(0);
     }
 
-    private void touchConversation(String projectId, String conversationId) throws IOException {
+    private void touchConversation(String projectId, String conversationId,long lastMessageAt) throws IOException {
         List<ConversationRecord> conversations = loadAllConversations(projectId);
         for (ConversationRecord conversation : conversations) {
             if (conversationId.equals(conversation.getId())) {
-                conversation.setUpdatedAt(System.currentTimeMillis());
+                conversation.setUpdatedAt(lastMessageAt>0?lastMessageAt:conversation.getCreatedAt());
                 saveConversations(projectId, conversations);
                 return;
             }

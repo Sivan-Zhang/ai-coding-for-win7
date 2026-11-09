@@ -39,8 +39,8 @@ try {
   // Seed own test account and session through the API; no user credential is used.
   const registered=await context.request.post(base+'/api/register',{data:{username:'browser-test',password:'generated-test-password'}});assert.equal(registered.status(),200);
   await page.reload();await page.locator('#new-project').waitFor();
-  await page.locator('#new-project').click();await page.locator('#new-name').fill('示例项目示例项目');await page.locator('#new-form button[type=submit]').click();
-  await page.locator('#workspace-title').filter({hasText:'示例项目示例项目'}).waitFor();
+  await page.locator('#new-project').click();await page.locator('#new-name').fill('数字东安示例项目');await page.locator('#new-form button[type=submit]').click();
+  await page.locator('#workspace-title').filter({hasText:'数字东安示例项目'}).waitFor();
   await page.locator('#upload-input').setInputFiles({name:'hello.txt',mimeType:'text/plain',buffer:Buffer.from('original\n')});
   await page.locator('.file-path').filter({hasText:'hello.txt'}).waitFor();
   await page.locator('.file-row').filter({hasText:'hello.txt'}).locator('.file-reference').click();assert.equal(await page.locator('#message').inputValue(),'');assert.match(await page.locator('.reference-chip').innerText(),/hello.txt/);assert.equal(await page.locator('.engine-label').count(),0);
@@ -76,7 +76,7 @@ try {
   await page.locator('.skill-row input[type=checkbox]').check();
   await page.locator('#skills-dialog .close-dialog.primary').click();
   assert.match(await page.locator('#skills-open').innerText(),/1/);
-  await page.locator('#upload-input').setInputFiles({name:'Example.java',mimeType:'text/plain',buffer:Buffer.from('public class Example {\n    private String title = "示例";\n    public int add(int a, int b) {\n        return a + b;\n    }\n}\n')});
+  await page.locator('#upload-input').setInputFiles({name:'Example.java',mimeType:'text/plain',buffer:Buffer.from('public class Example {\n    private String title = "东安";\n    public int add(int a, int b) {\n        return a + b;\n    }\n}\n')});
   await page.locator('.file-path').filter({hasText:'Example.java'}).waitFor();await page.locator('.file-path').filter({hasText:'Example.java'}).click();
   await page.locator('#editor-dialog[open]').waitFor();
   assert.ok(await page.locator('.CodeMirror .cm-keyword').count()>0);

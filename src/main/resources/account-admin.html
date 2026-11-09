@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Coding for Win7 · 使用管理</title>
+<title>东安智码 · 使用管理</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#233047;font:15px system-ui,"Microsoft YaHei",sans-serif}main{max-width:1400px;margin:40px auto;padding:0 24px}h1{font-size:28px;margin-bottom:6px}.muted{color:#6b778c;font-size:13px}.card{background:white;border:1px solid #e3e8f0;border-radius:16px;padding:24px;margin:20px 0;box-shadow:0 4px 20px #23304705}input,button{font:inherit;padding:10px 14px;border:1px solid #d4dce9;border-radius:8px}input{max-width:100%}button{cursor:pointer;background:white;color:#30405b}button.primary{background:#2563eb;color:white;border-color:#2563eb}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row input{min-width:120px}.metrics{display:flex;gap:16px;flex-wrap:wrap}.metric{flex:1;min-width:150px}.metric strong{display:block;font-size:30px;margin-top:10px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th,td{padding:12px;border-bottom:1px solid #edf0f5}th{color:#65718a;font-size:13px}.tag{display:inline-block;border-radius:12px;padding:3px 9px;font-size:12px;background:#edf3ff;color:#245bb5}.error{color:#b42318;white-space:pre-wrap}#login{max-width:500px;margin:10vh auto}#login input{width:100%;margin:6px 0}details{margin-top:15px}summary{cursor:pointer}.features{white-space:normal;min-width:210px;max-width:340px;line-height:1.7}
 </style>
-<main><h1>AI Coding for Win7 · 使用管理</h1><div class="muted">只统计使用活动，不接收项目文件、对话、SQL 或模型密钥。统计为客户端自报，不作为考勤或安全审计依据。</div>
+<main><h1>东安智码 · 使用管理</h1><div class="muted">只统计使用活动，不接收项目文件、对话、SQL 或模型密钥。统计为客户端自报，不作为考勤或安全审计依据。</div>
 <section id="login" class="card"><h2>管理员登录</h2><input id="username" autocomplete="username" value="admin" placeholder="账号"><input id="password" autocomplete="current-password" type="password" placeholder="密码"><p id="loginError" class="error"></p><button id="loginButton" class="primary">登录后台</button></section>
 <div id="dashboard" hidden>
 <section class="card row"><label>开始日期（UTC） <input id="from" type="date"></label><label>结束日期（UTC） <input id="to" type="date"></label><button id="refresh" class="primary">刷新统计</button><button id="export">导出 CSV</button><button id="logout">退出登录</button><span id="status" class="muted"></span></section>
@@ -30,7 +30,7 @@ async function update(u,changes){if(!confirm('确认修改账号 '+u.username+'�
 $('loginButton').onclick=async()=>{let b=$('loginButton');b.disabled=true;try{let v=await api('/api/login',{username:$('username').value,password:$('password').value});if(!v.admin)throw Error('需要管理员账号');token=v.token;$('password').value='';$('login').hidden=true;$('dashboard').hidden=false;await refresh();}catch(e){$('loginError').textContent=e.message;}finally{b.disabled=false;}};
 $('refresh').onclick=refresh;$('search').oninput=render;$('guests').onchange=render;
 $('create').onsubmit=async e=>{e.preventDefault();let form=e.target;try{await api('/api/admin/users',Object.fromEntries(new FormData(form)));form.reset();await refresh();}catch(e){$('error').textContent=e.message;}};
-$('export').onclick=async()=>{try{let r=await fetch('/api/admin/export'+params(),{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('导出失败，请重新登录');let url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='AI Coding for Win7使用统计.csv';a.click();URL.revokeObjectURL(url);}catch(e){$('error').textContent=e.message;}};
+$('export').onclick=async()=>{try{let r=await fetch('/api/admin/export'+params(),{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('导出失败，请重新登录');let url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='东安智码使用统计.csv';a.click();URL.revokeObjectURL(url);}catch(e){$('error').textContent=e.message;}};
 $('logout').onclick=async()=>{try{await api('/api/logout',{});}catch(e){}token='';$('dashboard').hidden=true;$('login').hidden=false;};
 setInterval(()=>{if(token)refresh();},30000);
 </script></html>

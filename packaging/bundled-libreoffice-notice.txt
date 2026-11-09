@@ -1,0 +1,26 @@
+LibreOffice bundled with DongAn CodeWise
+
+Component: LibreOffice 25.2.7.2, Windows x86_64, unmodified upstream binaries.
+The MSI was administratively extracted; the Microsoft runtime DLLs shipped in
+its System64 directory are placed beside the LibreOffice executables.
+LibreOffice is a separate application invoked via its command-line interface.
+
+Official binary:
+https://downloadarchive.documentfoundation.org/libreoffice/old/25.2.7.2/win/x86_64/LibreOffice_25.2.7.2_Win_x86-64.msi
+SHA-256:
+9fdd22f8ea7a92a67de5beaa08588ef6da58c1930ac86fd57c46b0c6d7ca9d34
+
+License information:
+https://www.libreoffice.org/licenses/
+Read LICENSE.html, license.txt, NOTICE and readmes in this directory for the
+upstream licenses and third-party notices, including bundled runtime terms.
+These notices must accompany redistributed copies.
+
+Corresponding upstream source is available from The Document Foundation's
+official download archive, release 25.2.7.2, src directory:
+https://downloadarchive.documentfoundation.org/libreoffice/old/25.2.7.2/src/
+Upstream source repository:
+https://git.libreoffice.org/core/+/refs/tags/libreoffice-25.2.7.2
+CodeWise makes no changes to LibreOffice source. Its own application code is
+not a modification of LibreOffice. LibreOffice is a trademark of The Document
+Foundation; bundling does not imply endorsement.

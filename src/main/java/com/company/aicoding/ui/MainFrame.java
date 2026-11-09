@@ -308,11 +308,35 @@ public class MainFrame extends JFrame {
         }
     }
 
+    // Each cached workspace owns its complete UI/controller state and worker. Only its
+    // content pane is mounted in the single visible application window.
+    private static MainFrame applicationHost,visibleWorkspace;
+    private static final java.util.Map<String,MainFrame> conversationWorkspaces=new java.util.LinkedHashMap<>();
+    private static final java.util.Set<String> unreadConversations=new java.util.HashSet<>();
+    private java.awt.Container workspaceContent;private boolean loadingWorkspace;
+    static boolean conversationUnread(String id){return unreadConversations.contains(id);}
+    static boolean conversationRunning(String id){for(MainFrame view:conversationWorkspaces.values())if(view.currentConversation!=null&&view.currentConversation.getId().equals(id))return view.currentWorker!=null&&!view.currentWorker.isDone();return false;}
+    private boolean anyConversationRunning(){for(MainFrame view:conversationWorkspaces.values())if(view.currentWorker!=null&&!view.currentWorker.isDone())return true;return currentWorker!=null&&!currentWorker.isDone();}
+    private String workspaceKey(){return currentProject==null||currentConversation==null?null:currentProject.getId()+"/"+currentConversation.getId();}
+    private void activateConversation(ProjectRecord project,ConversationRecord chat){
+        MainFrame source=visibleWorkspace==null?this:visibleWorkspace;
+        if((project.getId()+"/"+chat.getId()).equals(source.workspaceKey())){unreadConversations.remove(chat.getId());source.cardLayout.show(source.cardPanel,"workspace");source.activeCard="workspace";source.refreshAssistantSidebar();return;}
+        if(source.officePreview!=null&&!source.officePreview.confirmDiscard())return;
+        source.saveConversationState();String oldKey=source.workspaceKey();if(oldKey!=null)conversationWorkspaces.put(oldKey,source);
+        String key=project.getId()+"/"+chat.getId();MainFrame target=conversationWorkspaces.get(key);
+        if(target==null){target=source.currentProject==null&&source.currentWorker==null?source:new MainFrame(config);target.loadingWorkspace=true;try{target.projectRoot=new File(project.getPath()).getAbsoluteFile();target.openProject(project);target.switchConversation(chat);}finally{target.loadingWorkspace=false;}conversationWorkspaces.put(key,target);}
+        visibleWorkspace=target;unreadConversations.remove(chat.getId());target.cardLayout.show(target.cardPanel,"workspace");target.activeCard="workspace";
+        applicationHost.setContentPane(target.workspaceContent);applicationHost.revalidate();applicationHost.repaint();target.refreshAssistantSidebar();
+        com.company.aicoding.account.UsageTracker.setWorkspace("workspace");
+    }
+    private void startConversationIn(ProjectRecord project){if(project==null){try{File personal=new File(System.getProperty("user.home"),".ai-coding-client/workspaces/个人工作");if(!personal.isDirectory()&&!personal.mkdirs())throw new IOException("无法创建个人工作目录");project=projectStore.addOrUpdateProject(personal);}catch(Exception ex){showError("创建个人工作区失败",ex);return;}}try{ConversationRecord chat=projectStore.createConversation(project.getId(),"新对话");activateConversation(project,chat);}catch(Exception ex){showError("新建对话失败",ex);}}
+
     public MainFrame(AppConfig config) {
-        super("AI Coding for Win7 · AI Coding for Win7 1.8.1");
+        super("东安智码 · DongAn CodeWise 1.9.0 预览版");
+        if(applicationHost==null){applicationHost=this;visibleWorkspace=this;}
         this.config = config;
         loadExtensionChoices();
-        initUi();
+        initUi();workspaceContent=getContentPane();
     }
 
     private void initUi() {
@@ -440,12 +464,12 @@ public class MainFrame extends JFrame {
         projectLabel = new JLabel("未选择项目");
         projectLabel.setForeground(MUTED_TEXT_COLOR);
         projectLabel.setHorizontalAlignment(JLabel.RIGHT);
-        JLabel brandLabel = new JLabel("AI Coding for Win7");
+        JLabel brandLabel = new JLabel("东安智码");
         brandLabel.setFont(brandLabel.getFont().deriveFont(Font.BOLD, uiFontSize(16)));
         brandLabel.setForeground(TEXT_COLOR);
         JPanel brandPanel = new JPanel(new BorderLayout(0, 1));
         brandPanel.setOpaque(false);
-        JLabel brandSubtitle = new JLabel("GENERIC CODEWISE");
+        JLabel brandSubtitle = new JLabel("DONGAN CODEWISE");
         brandSubtitle.setFont(brandSubtitle.getFont().deriveFont(Font.PLAIN, uiFontSize(10)));
         brandSubtitle.setForeground(new Color(148, 163, 184));
         brandPanel.add(brandLabel, BorderLayout.NORTH);
@@ -498,7 +522,7 @@ public class MainFrame extends JFrame {
         });
 
         JSplitPane mainSplitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
-                buildProjectPanel(), buildRightPanel());
+                buildAssistantSidebar(), buildRightPanel());
         mainSplitPane.setDividerLocation(UIScale.scale(320));
         styleSplitPane(mainSplitPane);
 
@@ -522,7 +546,7 @@ public class MainFrame extends JFrame {
         officeSplit=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,mainSplitPane,officeContainer);officeSplit.setResizeWeight(.65);officeSplit.setDividerSize(0);
         JPanel center=new JPanel(new BorderLayout());center.add(officeSplit,BorderLayout.CENTER);
         JPanel terminalSection=new JPanel(new BorderLayout());JPanel dockActions=new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));
-        JButton terminalToggle=new JButton("终端"),previewToggle=new JButton("文档预览");dockActions.add(terminalToggle);dockActions.add(previewToggle);terminalSection.add(dockActions,BorderLayout.NORTH);terminalSection.add(terminalDock,BorderLayout.CENTER);terminalDock.setVisible(false);
+        JButton terminalToggle=new JButton("终端"),previewToggle=new JButton("文档预览");JButton sidebarToggle=new JButton("项目文件");sidebarToggle.setToolTipText("切换左侧项目/对话与文件树");sidebarToggle.addActionListener(e->{showingProjectFiles=!showingProjectFiles;sidebarLayout.show(sidebarCards,showingProjectFiles?"files":"history");sidebarToggle.setText(showingProjectFiles?"项目与对话":"项目文件");refreshAssistantSidebar();});dockActions.add(sidebarToggle);dockActions.add(terminalToggle);dockActions.add(previewToggle);terminalSection.add(dockActions,BorderLayout.NORTH);terminalSection.add(terminalDock,BorderLayout.CENTER);terminalDock.setVisible(false);
         terminalToggle.addActionListener(e->{terminalDock.setVisible(!terminalDock.isVisible());center.revalidate();});
         previewToggle.addActionListener(e->{boolean show=!officeContainer.isVisible();if(!show&&!officePreview.confirmDiscard())return;previewDismissed=!show;setOfficeVisible(show);});
         previewToggle.setTransferHandler(officePreview.getTransferHandler());previewToggle.setToolTipText("点击展开，也可把文件拖到此按钮打开预览");
@@ -543,7 +567,7 @@ public class MainFrame extends JFrame {
 
     private void installWindowIcon() {
         try {
-            setIconImage(ImageIO.read(getClass().getResource("/icons/generic-codewise-icon.png")));
+            setIconImage(ImageIO.read(getClass().getResource("/icons/dongan-codewise-icon.png")));
         } catch (Exception ignored) {
             // Keep the default Java icon if the packaged resource is unavailable.
         }
@@ -552,7 +576,11 @@ public class MainFrame extends JFrame {
     private void installTerminalCleanup() {
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) {
-                if(officePreview!=null&&!officePreview.confirmDiscard()){setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);return;}
+                java.util.Set<MainFrame> workspaces=new java.util.LinkedHashSet<>(conversationWorkspaces.values());workspaces.add(visibleWorkspace==null?MainFrame.this:visibleWorkspace);
+                boolean running=false;for(MainFrame view:workspaces)if(view.currentWorker!=null&&!view.currentWorker.isDone())running=true;
+                if(running&&JOptionPane.showConfirmDialog(applicationHost,"仍有对话在运行。退出将中断全部任务，是否退出？","退出",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION){setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);return;}
+                for(MainFrame view:workspaces){if(view.officePreview!=null&&!view.officePreview.confirmDiscard()){setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);return;}}
+                for(MainFrame view:workspaces){if(view.currentWorker!=null)view.currentWorker.cancel(true);view.saveConversationState();view.commandExecutor.stopAllSessions();view.interactiveExecutor.stopAllSessions();view.agentToolRegistry.closeExtensions();}
                 setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
                 commandExecutor.stopAllSessions();
                 interactiveExecutor.stopAllSessions();
@@ -684,8 +712,8 @@ public class MainFrame extends JFrame {
         accountButtons.add(button);
         button.setToolTipText("登录、切换账号或以游客使用；不改变本机项目与历史");
         button.addActionListener(e -> {
-            if (currentWorker != null && !currentWorker.isDone()) {
-                JOptionPane.showMessageDialog(this,"请先等待或中断当前任务，再切换账号。");return;
+            if (anyConversationRunning()) {
+                JOptionPane.showMessageDialog(applicationHost,"请先等待或中断当前任务，再切换账号。");return;
             }
             showLoginPage();
         });
@@ -698,7 +726,9 @@ public class MainFrame extends JFrame {
         com.company.aicoding.account.UsageTracker.setWorkspace(activeCard);
     }
 
+    private void showMainLanding(){cardLayout.show(cardPanel,"workspace");activeCard="workspace";refreshAssistantSidebar();com.company.aicoding.account.UsageTracker.setWorkspace(activeCard);}
     private void returnFromLogin() {
+        if("projects".equals(loginReturnCard)||loginReturnCard==null){showMainLanding();return;}
         String destination="login".equals(loginReturnCard)||loginReturnCard==null?"projects":loginReturnCard;
         cardLayout.show(cardPanel,destination);activeCard=destination;
         com.company.aicoding.account.UsageTracker.setWorkspace(activeCard);
@@ -761,7 +791,7 @@ public class MainFrame extends JFrame {
     private void openSelectedProject() {
         ProjectRecord record = projectList.getSelectedValue();
         if (record == null) {
-            JOptionPane.showMessageDialog(this, "请选择一个项目。");
+            JOptionPane.showMessageDialog(applicationHost, "请选择一个项目。");
             return;
         }
         openProject(record);
@@ -770,10 +800,10 @@ public class MainFrame extends JFrame {
     private void deleteSelectedProject() {
         ProjectRecord record = projectList.getSelectedValue();
         if (record == null) {
-            JOptionPane.showMessageDialog(this, "请选择一个项目。");
+            JOptionPane.showMessageDialog(applicationHost, "请选择一个项目。");
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "只会从项目列表移除，并删除本软件保存的对话历史和集中备份。\n不会删除本地项目文件夹。\n确认删除项目：" + record.getName() + "？",
                 "删除项目", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (option != JOptionPane.YES_OPTION) {
@@ -809,7 +839,7 @@ public class MainFrame extends JFrame {
 
     private void createProject() {
         ProjectTypeSelectionDialog.Selection selection = ProjectTypeSelectionDialog.choose(this,
-                config.getDigitalGenericTemplateSvnUrl());
+                config.getDigitalDonganTemplateSvnUrl());
         if (selection == null) {
             return;
         }
@@ -819,13 +849,13 @@ public class MainFrame extends JFrame {
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
-        String name = JOptionPane.showInputDialog(this, "新项目文件夹名：", "新建项目", JOptionPane.PLAIN_MESSAGE);
+        String name = JOptionPane.showInputDialog(applicationHost, "新项目文件夹名：", "新建项目", JOptionPane.PLAIN_MESSAGE);
         if (name == null || name.trim().length() == 0) {
             return;
         }
-        if (ProjectTypeSelectionDialog.DIGITAL_GENERIC_TEMPLATE.equals(selection.getProjectType())) {
+        if (ProjectTypeSelectionDialog.DIGITAL_DONGAN_TEMPLATE.equals(selection.getProjectType())) {
             rememberTemplateUrl(selection.getTemplateSvnUrl());
-            createDigitalGenericTemplateProject(chooser.getSelectedFile(), name.trim(), selection.getTemplateSvnUrl());
+            createDigitalDonganTemplateProject(chooser.getSelectedFile(), name.trim(), selection.getTemplateSvnUrl());
             return;
         }
         try {
@@ -839,10 +869,10 @@ public class MainFrame extends JFrame {
     }
 
     private void rememberTemplateUrl(String templateUrl) {
-        if (templateUrl.equals(config.getDigitalGenericTemplateSvnUrl())) {
+        if (templateUrl.equals(config.getDigitalDonganTemplateSvnUrl())) {
             return;
         }
-        config = config.withDigitalGenericTemplateSvnUrl(templateUrl);
+        config = config.withDigitalDonganTemplateSvnUrl(templateUrl);
         try {
             config.save();
         } catch (IOException ignored) {
@@ -850,9 +880,9 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void createDigitalGenericTemplateProject(final File parentDirectory, final String projectName,
+    private void createDigitalDonganTemplateProject(final File parentDirectory, final String projectName,
                                                     final String templateUrl) {
-        setStatus("正在从 SVN 导出示例项目模板，请稍候...");
+        setStatus("正在从 SVN 导出数字东安模板，请稍候...");
         final JDialog download = new JDialog(this, "正在获取模板", false);
         JPanel downloadContent = new JPanel(new BorderLayout(0, 14));
         downloadContent.setBackground(Color.WHITE);
@@ -900,16 +930,24 @@ public class MainFrame extends JFrame {
                     ProjectRecord record = get();
                     refreshProjectList();
                     openProject(record);
-                    setStatus("已从示例项目模板创建项目：" + record.getName());
+                    setStatus("已从数字东安模板创建项目：" + record.getName());
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-                    JOptionPane.showMessageDialog(MainFrame.this, cause.getMessage(), "创建示例项目模板项目失败",
+                    JOptionPane.showMessageDialog(MainFrame.this, cause.getMessage(), "创建数字东安模板项目失败",
                             JOptionPane.ERROR_MESSAGE);
-                    setStatus("示例项目模板创建失败");
+                    setStatus("数字东安模板创建失败");
                 }
             }
         }.execute();
     }
+
+    private JPanel sidebarCards;private CardLayout sidebarLayout;private AssistantSidebar assistantSidebar;private boolean showingProjectFiles;
+    private JPanel buildAssistantSidebar(){
+        sidebarLayout=new CardLayout();sidebarCards=new JPanel(sidebarLayout);
+        assistantSidebar=new AssistantSidebar(projectStore,()->startConversationIn(currentProject),()->{createProject();refreshAssistantSidebar();},()->LocalKnowledge.open(applicationHost),(project,chat)->activateConversation(project,chat),project->startConversationIn(project),()->{for(MainFrame workspace:conversationWorkspaces.values())if(workspace.currentWorker!=null&&!workspace.currentWorker.isDone()){JOptionPane.showMessageDialog(applicationHost,"任务执行中暂不能删除或重命名，请先结束任务。");return true;}return false;});
+        sidebarCards.add(assistantSidebar,"history");sidebarCards.add(buildProjectPanel(),"files");return sidebarCards;
+    }
+    private void refreshAssistantSidebar(){if(assistantSidebar!=null)assistantSidebar.selected(currentConversation==null?null:currentConversation.getId());}
 
     private JPanel buildProjectPanel() {
         JPanel projectPanel = new JPanel(new BorderLayout(0, 8));
@@ -1094,8 +1132,7 @@ public class MainFrame extends JFrame {
         conversationPanel.setOpaque(false);
         conversationPanel.setMinimumSize(uiDimension(0, 270));
         conversationPanel.setLayout(new BorderLayout(0, 8));
-        conversationPanel.add(wrapRichArea("对话", conversationArea), BorderLayout.CENTER);
-        conversationPanel.add(inputPanel, BorderLayout.SOUTH);
+        conversationPanel.add(resizableComposer(wrapRichArea("对话", conversationArea),inputPanel), BorderLayout.CENTER);
 
 
         changeComboBox = new JComboBox<AiFileChange>();
@@ -1178,7 +1215,7 @@ public class MainFrame extends JFrame {
 
 
         workspaceVerticalSplitPane = new WorkspaceSplitPane(editorPreviewPanel, conversationPanel);
-        styleSplitPane(workspaceVerticalSplitPane);
+        styleSplitPane(workspaceVerticalSplitPane);editorPreviewPanel.setVisible(false);workspaceVerticalSplitPane.setDividerSize(0);
         rightPanel.add(workspaceVerticalSplitPane, BorderLayout.CENTER);
         return rightPanel;
     }
@@ -1197,10 +1234,10 @@ public class MainFrame extends JFrame {
                 BorderFactory.createEmptyBorder(10, 18, 10, 18)));
         JPanel titlePanel = new JPanel(new BorderLayout(0, 1));
         titlePanel.setOpaque(false);
-        JLabel title = new JLabel("AI Coding for Win7");
+        JLabel title = new JLabel("东安智码");
         title.setFont(title.getFont().deriveFont(Font.BOLD, uiFontSize(16)));
         title.setForeground(TEXT_COLOR);
-        JLabel subtitle = new JLabel("GENERIC CODEWISE");
+        JLabel subtitle = new JLabel("DONGAN CODEWISE");
         subtitle.setFont(subtitle.getFont().deriveFont(uiFontSize(10)));
         subtitle.setForeground(new Color(148, 163, 184));
         titlePanel.add(title, BorderLayout.NORTH);
@@ -1338,8 +1375,7 @@ public class MainFrame extends JFrame {
         JPanel conversationAndInput = new JPanel(new BorderLayout(0, 8));
         conversationAndInput.setOpaque(false);
         conversationAndInput.setMinimumSize(uiDimension(0, 270));
-        conversationAndInput.add(resultSplit, BorderLayout.CENTER);
-        conversationAndInput.add(inputPanel, BorderLayout.SOUTH);
+        conversationAndInput.add(resizableComposer(resultSplit,inputPanel), BorderLayout.CENTER);
         JSplitPane rightVertical = new WorkspaceSplitPane(databasePreviewSplit, conversationAndInput);
         styleSplitPane(rightVertical);
 
@@ -1551,7 +1587,7 @@ public class MainFrame extends JFrame {
 
     private void exportLatestDatabaseArtifact() {
         if (databaseArtifacts.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "当前没有可导出的数据库文件。");
+            JOptionPane.showMessageDialog(applicationHost, "当前没有可导出的数据库文件。");
             return;
         }
         File source = databaseArtifacts.get(databaseArtifacts.size() - 1);
@@ -1563,7 +1599,7 @@ public class MainFrame extends JFrame {
         }
         try {
             if (chooser.getSelectedFile().isFile()) {
-                int overwrite = JOptionPane.showConfirmDialog(this,
+                int overwrite = JOptionPane.showConfirmDialog(applicationHost,
                         "目标文件已存在，是否覆盖？\n" + chooser.getSelectedFile().getAbsolutePath(),
                         "确认覆盖", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (overwrite != JOptionPane.YES_OPTION) {
@@ -1907,7 +1943,7 @@ public class MainFrame extends JFrame {
         JMenu permissions=new JMenu("操作权限");ButtonGroup permissionGroup=new ButtonGroup();
         for(boolean auto:new boolean[]{false,true}){JRadioButtonMenuItem item=new JRadioButtonMenuItem(auto?"自动批准操作":"每次执行前确认",config.isAutoApproveAgentActions()==auto);permissionGroup.add(item);permissions.add(item);item.addActionListener(e->{config=config.withAutoApproveAgentActions(auto);try{config.save();}catch(IOException ex){showError("保存权限设置失败",ex);}});}menu.add(permissions);
         if(!database){
-            JMenu templates=new JMenu("办公模板");JMenu ppt=new JMenu("PPT"),word=new JMenu("Word"),excel=new JMenu("Excel");
+            JMenu templates=new JMenu("办公模板");JMenuItem selectedPpt=new JMenuItem(projectPptTemplatePath.isEmpty()?"使用勾选的PPT作为模板…":"取消PPT模板："+new File(projectPptTemplatePath).getName());selectedPpt.addActionListener(e->{if(!projectPptTemplatePath.isEmpty()){projectPptTemplatePath="";setStatus("已取消PPT参考模板");return;}List<FileNode> nodes=collectSelectedFileNodes();List<FileNode> ppt=new ArrayList<>();for(FileNode node:nodes)if(!node.isDirectory()&&node.getFile().getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(pptx|potx)$"))ppt.add(node);if(ppt.size()!=1){JOptionPane.showMessageDialog(applicationHost,"请在文件树勾选一份PPTX或POTX文件，再选择此项。");return;}projectPptTemplatePath=ppt.get(0).getRelativePath();setStatus("PPT参考模板："+projectPptTemplatePath);});templates.add(selectedPpt);templates.addSeparator();JMenu ppt=new JMenu("PPT"),word=new JMenu("Word"),excel=new JMenu("Excel");
             java.util.List<JCheckBoxMenuItem> presets=new java.util.ArrayList<>();
             for(String name:com.company.aicoding.office.OfficeTemplates.NAMES){JCheckBoxMenuItem item=new JCheckBoxMenuItem(name,name.equals(officeTemplate));presets.add(item);item.setToolTipText("再次点击可取消；未选择时按当前需求处理，不附加办公预设");item.addActionListener(e->{officeTemplate=item.isSelected()?name:"";for(JCheckBoxMenuItem other:presets)if(other!=item)other.setSelected(false);saveExtensionChoices();});if(name.startsWith("PPT"))ppt.add(item);else if(name.startsWith("Word"))word.add(item);else if(name.startsWith("Excel"))excel.add(item);else templates.add(item);}templates.addSeparator();templates.add(ppt);templates.add(word);templates.add(excel);menu.add(templates);
             JMenu localTemplates=new JMenu("本地真实模板");try{for(java.util.Map.Entry<String,String> entry:new com.company.aicoding.office.OfficeLibrary().list().entrySet()){String id="template:"+entry.getKey();JCheckBoxMenuItem item=new JCheckBoxMenuItem(entry.getKey().startsWith("local:")?entry.getKey().substring(6):entry.getValue().split("：")[0],id.equals(officeTemplate));item.setToolTipText(entry.getValue());presets.add(item);item.addActionListener(e->{officeTemplate=item.isSelected()?id:"";for(JCheckBoxMenuItem other:presets)if(other!=item)other.setSelected(false);saveExtensionChoices();});localTemplates.add(item);}}catch(IOException ex){localTemplates.setEnabled(false);}templates.add(localTemplates);JMenuItem library=new JMenuItem("模板与离线素材管理…");library.addActionListener(e->showExtensions("模板与素材"));templates.add(library);
@@ -2001,12 +2037,14 @@ public class MainFrame extends JFrame {
     }
 
     private void openProject(ProjectRecord record) {
+        if(!loadingWorkspace&&record!=null){try{List<ConversationRecord> chats=projectStore.loadConversations(record.getId());ConversationRecord chat=chats.isEmpty()?projectStore.createConversation(record.getId(),"新对话"):chats.get(0);activateConversation(record,chat);}catch(Exception ex){showError("打开项目失败",ex);}return;}
+
         if (record == null) {
             return;
         }
         if(currentWorker!=null&&!currentWorker.isDone()){
             if(currentProject!=null&&currentProject.getId().equals(record.getId())){cardLayout.show(cardPanel,"workspace");activeCard="workspace";setBusy(true,null);updateConversationArea();return;}
-            JOptionPane.showMessageDialog(this,"当前项目仍在执行任务，请返回当前项目查看或中断，再打开其他项目。");return;
+            JOptionPane.showMessageDialog(applicationHost,"当前项目仍在执行任务，请返回当前项目查看或中断，再打开其他项目。");return;
         }
         if(officePreview!=null&&!officePreview.confirmDiscard())return;
         currentProject = record;
@@ -2055,12 +2093,14 @@ public class MainFrame extends JFrame {
     }
 
     private void createNewConversation() {
+        if(!loadingWorkspace){startConversationIn(currentProject);return;}
+
         if (currentProject == null) {
-            JOptionPane.showMessageDialog(this, "请先进入一个项目。");
+            JOptionPane.showMessageDialog(applicationHost, "请先进入一个项目。");
             return;
         }
         if (currentWorker != null && !currentWorker.isDone()) {
-            JOptionPane.showMessageDialog(this, "当前任务运行中，结束或中断后再新建对话。");
+            JOptionPane.showMessageDialog(applicationHost, "当前任务运行中，结束或中断后再新建对话。");
             return;
         }
         try {
@@ -2084,10 +2124,10 @@ public class MainFrame extends JFrame {
             return;
         }
         if (currentWorker != null && !currentWorker.isDone()) {
-            JOptionPane.showMessageDialog(this, "当前任务运行中，结束或中断后再删除对话。");
+            JOptionPane.showMessageDialog(applicationHost, "当前任务运行中，结束或中断后再删除对话。");
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "删除对话“" + currentConversation.getTitle() + "”？\n删除后可在回收站恢复。",
                 "删除对话", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (option != JOptionPane.YES_OPTION) {
@@ -2120,7 +2160,7 @@ public class MainFrame extends JFrame {
         }
         final List<ConversationRecord> archived = projectStore.loadArchivedConversations(currentProject.getId());
         if (archived.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "回收站为空。");
+            JOptionPane.showMessageDialog(applicationHost, "回收站为空。");
             return;
         }
         final JDialog dialog = new JDialog(this, "回收站", true);
@@ -2174,6 +2214,8 @@ public class MainFrame extends JFrame {
     }
 
     private void switchConversation(ConversationRecord conversation) {
+        if(!loadingWorkspace&&conversation!=null&&currentProject!=null){activateConversation(currentProject,conversation);return;}
+
         if (currentProject == null || conversation == null) {
             return;
         }
@@ -2251,7 +2293,7 @@ public class MainFrame extends JFrame {
 
     private void refreshProject() {
         if (projectRoot == null) {
-            JOptionPane.showMessageDialog(this, "请先选择项目目录。");
+            JOptionPane.showMessageDialog(applicationHost, "请先选择项目目录。");
             return;
         }
         loadProject(projectRoot, "正在刷新项目...", "项目刷新完成", "project_refreshed");
@@ -2298,10 +2340,10 @@ public class MainFrame extends JFrame {
 
     private void createFolder() {
         if (projectRoot == null) {
-            JOptionPane.showMessageDialog(this, "请先选择项目目录。");
+            JOptionPane.showMessageDialog(applicationHost, "请先选择项目目录。");
             return;
         }
-        String name = JOptionPane.showInputDialog(this, "文件夹名：", "新建文件夹", JOptionPane.PLAIN_MESSAGE);
+        String name = JOptionPane.showInputDialog(applicationHost, "文件夹名：", "新建文件夹", JOptionPane.PLAIN_MESSAGE);
         if (name == null) {
             return;
         }
@@ -2318,10 +2360,10 @@ public class MainFrame extends JFrame {
 
     private void createFile() {
         if (projectRoot == null) {
-            JOptionPane.showMessageDialog(this, "请先选择项目目录。");
+            JOptionPane.showMessageDialog(applicationHost, "请先选择项目目录。");
             return;
         }
-        String name = JOptionPane.showInputDialog(this,
+        String name = JOptionPane.showInputDialog(applicationHost,
                 "文件名（例如 note.txt、script.py、index.html）：", "新建文件", JOptionPane.PLAIN_MESSAGE);
         if (name == null) {
             return;
@@ -2334,7 +2376,7 @@ public class MainFrame extends JFrame {
             setStatus("已创建文件：" + relativePath);
             refreshProject();
             if (!projectScanner.isSupportedCodeFile(created)) {
-                JOptionPane.showMessageDialog(this,
+                JOptionPane.showMessageDialog(applicationHost,
                         "文件已创建，但当前文件树只显示代码/文本类型，可能不会出现在列表中。");
             }
         } catch (Exception ex) {
@@ -2465,6 +2507,9 @@ public class MainFrame extends JFrame {
             }
         });
 
+        if(node!=null&&!node.isDirectory()&&node.getFile().getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(pptx|potx)$")){
+            JMenuItem useTemplate=new JMenuItem(node.getRelativePath().equals(projectPptTemplatePath)?"取消作为PPT模板":"作为PPT参考模板");useTemplate.addActionListener(e->{projectPptTemplatePath=node.getRelativePath().equals(projectPptTemplatePath)?"":node.getRelativePath();setStatus(projectPptTemplatePath.isEmpty()?"已取消PPT参考模板":"PPT参考模板："+projectPptTemplatePath+"；制作时创建新副本");});menu.add(useTemplate);
+        }
         menu.add(buildOpenWithMenu(node));
         menu.add(openLocationItem);
         menu.addSeparator();
@@ -2489,7 +2534,7 @@ public class MainFrame extends JFrame {
             return openWithMenu;
         }
         final File selectedFile = node.getFile();
-        JMenuItem internalEditorItem = new JMenuItem("AI Coding for Win7内置编辑器");
+        JMenuItem internalEditorItem = new JMenuItem("东安智码内置编辑器");
         internalEditorItem.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -2737,7 +2782,7 @@ public class MainFrame extends JFrame {
             return;
         }
         if (cut && node.getFile().equals(projectRoot)) {
-            JOptionPane.showMessageDialog(this, "不能剪切项目根目录。");
+            JOptionPane.showMessageDialog(applicationHost, "不能剪切项目根目录。");
             return;
         }
         clipboardFile = node.getFile();
@@ -2774,7 +2819,7 @@ public class MainFrame extends JFrame {
         if (node == null || node.getFile().equals(projectRoot)) {
             return;
         }
-        String name = JOptionPane.showInputDialog(this, "新名称：", node.getFile().getName());
+        String name = JOptionPane.showInputDialog(applicationHost, "新名称：", node.getFile().getName());
         if (name == null) {
             return;
         }
@@ -2793,7 +2838,7 @@ public class MainFrame extends JFrame {
         if (node == null || node.getFile().equals(projectRoot)) {
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "确认删除：" + node.getRelativePath() + "？\n删除文件夹会同时删除其中内容。",
                 "确认删除", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (option != JOptionPane.YES_OPTION) {
@@ -2838,7 +2883,7 @@ public class MainFrame extends JFrame {
     }
 
     private void openSettings() {
-        SettingsDialog dialog = new SettingsDialog(this, config);
+        SettingsDialog dialog = new SettingsDialog(applicationHost, config);
         dialog.setVisible(true);
         if (!dialog.isApproved()) {
             return;
@@ -2856,7 +2901,7 @@ public class MainFrame extends JFrame {
     }
 
     private void openDatabaseSettings() {
-        DatabaseSettingsDialog dialog = new DatabaseSettingsDialog(this, config);
+        DatabaseSettingsDialog dialog = new DatabaseSettingsDialog(applicationHost, config);
         dialog.setVisible(true);
         if (!dialog.isApproved()) {
             return;
@@ -2877,7 +2922,7 @@ public class MainFrame extends JFrame {
 
     private void openBackupManager() {
         if (projectRoot == null) {
-            JOptionPane.showMessageDialog(this, "请先选择项目目录。");
+            JOptionPane.showMessageDialog(applicationHost, "请先选择项目目录。");
             return;
         }
         BackupManagerDialog dialog = new BackupManagerDialog(this, backupService, projectRoot);
@@ -3063,7 +3108,7 @@ public class MainFrame extends JFrame {
         String problem = com.company.aicoding.ai.ModelConfigurationCheck.problem(config);
         if (problem == null) return true;
         setStatus("请先配置模型，再发送消息");
-        if (JOptionPane.showOptionDialog(this, problem + "\n请先在模型设置中填写服务地址和模型名称。输入的消息已保留。", "需要配置模型",
+        if (JOptionPane.showOptionDialog(applicationHost, problem + "\n请先在模型设置中填写服务地址和模型名称。输入的消息已保留。", "需要配置模型",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null,
                 new Object[]{"打开模型设置", "暂不发送"}, "打开模型设置") == 0) openSettings();
         return false;
@@ -3076,14 +3121,18 @@ public class MainFrame extends JFrame {
             return;
         }
         if (projectRoot == null) {
-            JOptionPane.showMessageDialog(this, "请先选择项目目录。");
-            return;
+            String draft=requirementArea.getText();if(draft.trim().isEmpty()&&codingAttachments.snapshot().isEmpty())return;
+            if(codingAttachments.isImporting()){setStatus("附件正在准备，请稍候再发送");return;}
+            startConversationIn(null);MainFrame target=visibleWorkspace;
+            if(target==null||target.projectRoot==null)return;
+            if(target!=this){target.requirementArea.setText(draft);target.codingAttachments.restore(target.codingAttachments.getScope(),codingAttachments.takeForSend());requirementArea.setText("");}
+            target.generateChanges();return;
         }
         if (codingAttachments.isImporting()) { setStatus("附件正在准备，请稍候再发送"); return; }
         final String requirement = requirementArea.getText().trim().isEmpty() && !codingAttachments.snapshot().isEmpty()
                 ? "请查看本次附件。" : requirementArea.getText().trim();
         if (requirement.length() == 0) {
-            JOptionPane.showMessageDialog(this, "请输入消息。");
+            JOptionPane.showMessageDialog(applicationHost, "请输入消息。");
             return;
         }
         List<FileNode> selectedNodes = collectSelectedFileNodes();
@@ -3095,7 +3144,7 @@ public class MainFrame extends JFrame {
     private void generateModify(final String requirement, final List<FileNode> selectedNodes,
                                 final String conversationContext) {
         if (selectedNodes.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "请至少勾选一个代码文件。");
+            JOptionPane.showMessageDialog(applicationHost, "请至少勾选一个代码文件。");
             return;
         }
 
@@ -3287,7 +3336,7 @@ public class MainFrame extends JFrame {
         final String question = databaseRequirementArea.getText().trim().isEmpty() && !databaseAttachments.snapshot().isEmpty()
                 ? "请查看本次附件。" : databaseRequirementArea.getText().trim();
         if (question.length() == 0) {
-            JOptionPane.showMessageDialog(this, "请输入数据库指令。");
+            JOptionPane.showMessageDialog(applicationHost, "请输入数据库指令。");
             return;
         }
         if (!ensureModelConfigured()) return;
@@ -3698,7 +3747,7 @@ public class MainFrame extends JFrame {
         String message = "将要执行“" + operation.getType().getDisplayName() + "”操作。\n\n"
                 + affectedText + "\n\nSQL：\n" + operation.getSql()
                 + "\n\n请核对以上内容。确认后才会连接数据库执行。";
-        int choice = JOptionPane.showConfirmDialog(this, message,
+        int choice = JOptionPane.showConfirmDialog(applicationHost, message,
                 "确认数据库" + operation.getType().getDisplayName() + "操作",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
@@ -3717,7 +3766,7 @@ public class MainFrame extends JFrame {
         }
         if (operation.requiresTypedConfirmation()) {
             String confirmationText = operation.getTypedConfirmationText();
-            String typed = JOptionPane.showInputDialog(this,
+            String typed = JOptionPane.showInputDialog(applicationHost,
                     operation.getType().getDisplayName() + "操作可能不可恢复。请再次核对 SQL 后，输入“"
                             + confirmationText + "”继续：\n\n" + operation.getSql(),
                     "危险操作二次确认", JOptionPane.WARNING_MESSAGE);
@@ -3939,7 +3988,7 @@ public class MainFrame extends JFrame {
             } else if (value.startsWith("SYS_") || value.contains("_USER") || value.contains("_ROLE")
                     || value.contains("_MENU") || value.contains("_DICT")) {
                 system++;
-            } else if (value.startsWith("TRAVEL__") || value.contains("INVOICE") || value.contains("REIMBURSE")) {
+            } else if (value.startsWith("CLPT_") || value.contains("INVOICE") || value.contains("REIMBURSE")) {
                 travel++;
             } else if (value.startsWith("CAR_") || value.contains("VEHICLE") || value.contains("DRIVER")) {
                 vehicle++;
@@ -4022,10 +4071,20 @@ public class MainFrame extends JFrame {
                 + "\n[结果内容较大，客户端仅将前 " + limit + " 个字符发送给模型；完整结果仍显示在本地操作记录中。]";
     }
 
+    private String projectPptTemplatePath="";
+    private String projectPptTemplateGuidance(String request,List<FileNode> nodes)throws IOException{
+        String source=projectPptTemplatePath;
+        if(source.isEmpty()&&request!=null&&(request.contains("模板")||request.contains("参照")||request.contains("参考样式"))){List<String> candidates=new ArrayList<>();for(FileNode node:nodes)if(!node.isDirectory()&&node.getFile().getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(pptx|potx)$"))candidates.add(node.getRelativePath());if(candidates.size()==1)source=candidates.get(0);else if(candidates.size()>1)return "用户勾选了多份PPT并提出模板需求，先确认具体参考文件，不擅自选择，也不把全部文件一次读取。";}
+        if(source.isEmpty())return "";
+        File original=com.company.aicoding.office.OfficeTools.resolve(projectRoot,source);if(!original.isFile())throw new IOException("所选PPT模板不存在，请重新选择："+source);
+        String query=new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("source",source).toString();
+        return "用户指定项目内PPT参考模板："+source+"。先officeRead分批读取源文件页和对象，再按需officeRenderPages查看页面。实际创建时用officeCreateFromTemplate，query包含"+query+"及需要的slides页序；目标必须是另一个新文件。复用原稿的版式、背景、配图、母版与可编辑元素，增量替换对象，不能只抽取文字后重做一份封面加正文。若用户本次只分析文件则不创建。";
+    }
+
     private void generateAuto(final String requirement, final List<FileNode> selectedNodes) {
         final String extensionContext;
         try{extensionContext=com.company.aicoding.office.OfficeTemplates.guidance(officeTemplate)
-                +new com.company.aicoding.extension.SkillStore().instructions(new java.util.ArrayList<String>(selectedSkills))
+                +projectPptTemplateGuidance(requirement,selectedNodes)+new com.company.aicoding.extension.SkillStore().instructions(new java.util.ArrayList<String>(selectedSkills))
                 +(mcpEnabled?"\n用户已启用MCP，请按需mcpList发现配置的服务和工具，再mcpCall调用。":"");}
         catch(IOException ex){showError("加载所选Skill失败",ex);return;}
         com.company.aicoding.account.UsageTracker.record("coding_request");
@@ -5216,6 +5275,7 @@ public class MainFrame extends JFrame {
     }
 
     private void showResponse(AiChangeResponse response) {
+        if(!response.getChanges().isEmpty())showCodeWorkspace();
         currentResponse = response;
 
         DefaultComboBoxModel<AiFileChange> comboBoxModel = new DefaultComboBoxModel<AiFileChange>();
@@ -5278,7 +5338,7 @@ public class MainFrame extends JFrame {
         List<LineDiffRow> rows = new LineDiff().diff(originalContent, newContent);
         StyledDocument document = originalArea.getStyledDocument();
         try {
-            document.remove(0, document.getLength());
+            document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             int lineNumber = 1;
             for (LineDiffRow row : rows) {
                 if (row.getType() == LineDiffRow.Type.CHANGE) {
@@ -5351,6 +5411,7 @@ public class MainFrame extends JFrame {
                     setStatus("正在预览只读附件：" + fileNode.getRelativePath());
                     return;
                 }
+                showCodeWorkspace();
                 EditableFile editableFile = projectFileService.readEditableFile(projectRoot, fileNode.getFile(), config.getMaxFileBytes());
                 currentEditableFile = editableFile;
                 TextEditingActions.discardUndoHistory(originalArea);
@@ -5393,10 +5454,11 @@ public class MainFrame extends JFrame {
         if(OfficePreviewPanel.supports(fileNode.getFile())){openOfficePreview(fileNode.getFile(),true);return;}
         try {
             if (!ProjectFileTypes.isEditableTextFile(fileNode.getFile())) {
-                JOptionPane.showMessageDialog(this, "此格式暂不支持内置编辑，请右键选择打开方式。");
+                JOptionPane.showMessageDialog(applicationHost, "此格式暂不支持内置编辑，请右键选择打开方式。");
                 return;
             }
-            EditableFile editableFile = projectFileService.readEditableFile(projectRoot, fileNode.getFile(), config.getMaxFileBytes());
+            showCodeWorkspace();
+                EditableFile editableFile = projectFileService.readEditableFile(projectRoot, fileNode.getFile(), config.getMaxFileBytes());
             FileEditorDialog dialog = new FileEditorDialog(this, projectFileService, projectRoot, editableFile);
             dialog.setVisible(true);
             auditLogger.log("file_editor_opened", "path=" + editableFile.getRelativePath());
@@ -5411,10 +5473,12 @@ public class MainFrame extends JFrame {
         officePreview.open(file);
         if(explicit||!previewDismissed){previewDismissed=false;setOfficeVisible(true);}
     }
+    private void showCodeWorkspace(){if(workspaceVerticalSplitPane!=null&&!workspaceVerticalSplitPane.getTopComponent().isVisible()){workspaceVerticalSplitPane.getTopComponent().setVisible(true);workspaceVerticalSplitPane.setDividerSize(6);workspaceVerticalSplitPane.setDividerLocation(.32);workspaceVerticalSplitPane.revalidate();}}
+    private JSplitPane resizableComposer(java.awt.Component timeline,JPanel input){JSplitPane split=new JSplitPane(JSplitPane.VERTICAL_SPLIT,timeline,input);styleSplitPane(split);split.setResizeWeight(1);timeline.setMinimumSize(uiDimension(0,90));input.setMinimumSize(uiDimension(0,95));split.setDividerSize(UIScale.scale(7));split.setContinuousLayout(true);split.addComponentListener(new java.awt.event.ComponentAdapter(){boolean initial=true;public void componentResized(java.awt.event.ComponentEvent e){if(initial&&split.getHeight()>UIScale.scale(250)){initial=false;split.setDividerLocation(Math.max(UIScale.scale(90),split.getHeight()-UIScale.scale(170)));}}});return split;}
     private void setOfficeVisible(boolean visible){
         officeContainer.setVisible(visible);officeSplit.setDividerSize(visible?6:0);
         if(visible)officeSplit.setDividerLocation(.62);
-        if(workspaceVerticalSplitPane!=null){workspaceVerticalSplitPane.getTopComponent().setVisible(!visible);workspaceVerticalSplitPane.setDividerSize(visible?0:6);if(!visible)workspaceVerticalSplitPane.setDividerLocation(.32);}
+        if(workspaceVerticalSplitPane!=null){boolean showCode=!visible&&(currentEditableFile!=null||(currentResponse!=null&&!currentResponse.getChanges().isEmpty()));workspaceVerticalSplitPane.getTopComponent().setVisible(showCode);workspaceVerticalSplitPane.setDividerSize(showCode?6:0);if(showCode)workspaceVerticalSplitPane.setDividerLocation(.32);}
         officeSplit.revalidate();
     }
 
@@ -5440,7 +5504,7 @@ public class MainFrame extends JFrame {
         }
         int newFileCount = countNewFiles(currentResponse.getChanges());
         int existingFileCount = currentResponse.getChanges().size() - newFileCount;
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "将写入 " + currentResponse.getChanges().size() + " 个文件"
                         + (existingFileCount > 0 ? "，其中 " + existingFileCount + " 个已有文件会先备份" : "")
                         + (newFileCount > 0 ? "，新建 " + newFileCount + " 个文件" : "")
@@ -5463,7 +5527,7 @@ public class MainFrame extends JFrame {
             originalArea.setEditable(currentEditableFile != null);
             refreshProject();
             setStatus("写入完成，请回到 IDEA 查看本地修改。");
-            JOptionPane.showMessageDialog(this, "写入完成。请回到 IDEA 查看 Local Changes。");
+            JOptionPane.showMessageDialog(applicationHost, "写入完成。请回到 IDEA 查看 Local Changes。");
         } catch (Exception ex) {
             showError("写入失败", ex);
         }
@@ -5474,7 +5538,7 @@ public class MainFrame extends JFrame {
         if (change == null) {
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "将写入当前文件：" + change.getPath()
                         + (change.isNewFile() ? "（新建文件）" : "（写入前会自动备份）")
                         + "。是否继续？",
@@ -5490,7 +5554,7 @@ public class MainFrame extends JFrame {
             removeAppliedChange(change);
             refreshProject();
             setStatus("已应用当前文件：" + change.getPath());
-            JOptionPane.showMessageDialog(this, "当前文件已写入。请回到 IDEA 查看 Local Changes。");
+            JOptionPane.showMessageDialog(applicationHost, "当前文件已写入。请回到 IDEA 查看 Local Changes。");
         } catch (Exception ex) {
             showError("写入当前文件失败", ex);
         }
@@ -5501,7 +5565,7 @@ public class MainFrame extends JFrame {
         if (!change.isNewFile() || target == null || !target.isFile() || target.length() == 0) return true;
         EditableFile existing = projectFileService.readEditableFile(projectRoot, target, config.getMaxFileBytes());
         if (existing.getContent().equals(change.getNewContent())) return true;
-        if (JOptionPane.showConfirmDialog(this, "目标文件已经存在：" + change.getPath()
+        if (JOptionPane.showConfirmDialog(applicationHost, "目标文件已经存在：" + change.getPath()
                 + "\n是否备份已有文件，并用当前预览内容替换？\n选择否将保留文件和预览。",
                 "确认已有文件冲突", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return false;
         change.setOriginalContent(existing.getContent());
@@ -5552,7 +5616,7 @@ public class MainFrame extends JFrame {
 
     private void saveCurrentFile() {
         if (currentEditableFile == null) {
-            JOptionPane.showMessageDialog(this, "请先在左侧选择一个文件。");
+            JOptionPane.showMessageDialog(applicationHost, "请先在左侧选择一个文件。");
             return;
         }
         try {
@@ -5593,10 +5657,10 @@ public class MainFrame extends JFrame {
 
         AiFileChange change = (AiFileChange) item;
         if (change.isNewFile()) {
-            JOptionPane.showMessageDialog(this, "新建文件没有可恢复的旧备份。");
+            JOptionPane.showMessageDialog(applicationHost, "新建文件没有可恢复的旧备份。");
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "将恢复当前文件最近一次 .ai 备份：" + change.getPath() + "。是否继续？",
                 "恢复备份", JOptionPane.YES_NO_OPTION);
         if (option != JOptionPane.YES_OPTION) {
@@ -5607,7 +5671,7 @@ public class MainFrame extends JFrame {
             File backup = backupService.restoreLatestBackup(change);
             setStatus("已恢复备份：" + backup.getName());
             auditLogger.log("backup_restored", "path=" + change.getPath() + " backup=" + backup.getName());
-            JOptionPane.showMessageDialog(this, "已恢复备份：" + backup.getName());
+            JOptionPane.showMessageDialog(applicationHost, "已恢复备份：" + backup.getName());
         } catch (Exception ex) {
             showError("恢复备份失败", ex);
         }
@@ -5657,6 +5721,9 @@ public class MainFrame extends JFrame {
     }
 
     private void setBusy(boolean busy, String message) {
+        if(!busy&&currentWorker!=null&&!currentWorker.isDone())busy=true;
+        if(!busy&&currentWorker!=null&&currentWorker.isDone()&&currentConversation!=null&&visibleWorkspace!=this)unreadConversations.add(currentConversation.getId());
+
         codingAttachments.setBusy(busy);
         databaseAttachments.setBusy(busy);
         if (codingThinkingBox != null) codingThinkingBox.setEnabled(!busy);
@@ -5766,12 +5833,12 @@ public class MainFrame extends JFrame {
         boolean modelTask = title.contains("聊天") || title.contains("AI") || title.contains("生成修改") || title.contains("数据库查询");
         if (modelHint != null && modelTask) {
             setStatus(modelHint);
-            if (JOptionPane.showOptionDialog(this, modelHint + "\n\n可打开模型设置核对服务地址、模型名称和 API Key；本地内网服务可能不需要 Key。", "无法完成模型对话",
+            if (JOptionPane.showOptionDialog(applicationHost, modelHint + "\n\n可打开模型设置核对服务地址、模型名称和 API Key；本地内网服务可能不需要 Key。", "无法完成模型对话",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null,
                     new Object[]{"打开模型设置", "关闭"}, "打开模型设置") == 0) openSettings();
             return;
         }
-        JOptionPane.showMessageDialog(this, "错误类型：" + errorType
+        JOptionPane.showMessageDialog(applicationHost, "错误类型：" + errorType
                 + "\n" + oneLine(message, 700)
                 + "\n\n详细原因已写入错误日志，请通过“错误日志”按钮查看。",
                 title, JOptionPane.ERROR_MESSAGE);
@@ -5805,7 +5872,7 @@ public class MainFrame extends JFrame {
         try {
             Desktop.getDesktop().open(directory);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, "错误日志目录：\n" + directory.getAbsolutePath(),
+            JOptionPane.showMessageDialog(applicationHost, "错误日志目录：\n" + directory.getAbsolutePath(),
                     "错误日志", JOptionPane.INFORMATION_MESSAGE);
         }
     }
@@ -5866,6 +5933,7 @@ public class MainFrame extends JFrame {
         if (currentProject == null) {
             return null;
         }
+        if("user".equals(role)) LocalMemory.considerUserMessage(content);
         ConversationMessage message = new ConversationMessage(role, content, System.currentTimeMillis());
         message.setSelectedPaths(selectedPaths);
         message.setChangedPaths(changedPaths);
@@ -5940,7 +6008,7 @@ public class MainFrame extends JFrame {
         if(headerEnd<document.getLength()){
             SimpleAttributeSet body=new SimpleAttributeSet();body.addAttribute("userBubble",Boolean.TRUE);
             document.setParagraphAttributes(headerEnd,document.getLength()-headerEnd,body,false);
-            SimpleAttributeSet color=new SimpleAttributeSet();StyleConstants.setBackground(color,new Color(239,246,255));
+            SimpleAttributeSet color=new SimpleAttributeSet();StyleConstants.setBackground(color,new Color(226,238,254));
             document.setCharacterAttributes(headerEnd,document.getLength()-headerEnd,color,false);
         }
     }
@@ -5963,7 +6031,7 @@ public class MainFrame extends JFrame {
         ((ConversationTextPane)conversationArea).beginRendering();
         StyledDocument document = conversationArea.getStyledDocument();
         try {
-            document.remove(0, document.getLength());
+            document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             if (conversationMessages.isEmpty()) {
                 SimpleAttributeSet empty = conversationTextStyle(new Color(110, 120, 130),
                         PANEL_BACKGROUND, 13, false);
@@ -6058,10 +6126,10 @@ public class MainFrame extends JFrame {
         final File ownerRoot=projectRoot;if(ownerRoot==null)return;
         for(String path:paths){
             final File target;try{target=com.company.aicoding.office.OfficeTools.resolve(ownerRoot,path);}catch(Exception invalid){continue;}
-            JButton link=new JButton("文件："+target.getName());link.setToolTipText(target.getAbsolutePath());link.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,scaledRichTextSize(12)));link.setForeground(new Color(37,99,185));link.setBackground(new Color(239,246,255));link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            JButton link=new JButton("文件："+target.getName());link.setToolTipText(target.getAbsolutePath());link.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,scaledRichTextSize(12)));link.setForeground(new Color(37,99,185));link.setBackground(new Color(226,238,254));link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             link.addActionListener(e->{try{if(!target.isFile())throw new IOException("文件不存在或已移动："+target);Desktop.getDesktop().open(target);}catch(Exception ex){showError("打开文件失败",ex);}});
             JPopupMenu menu=new JPopupMenu();JMenuItem folder=new JMenuItem("打开所在位置");folder.addActionListener(e->{try{if(System.getProperty("os.name").toLowerCase().contains("win"))new ProcessBuilder("explorer.exe","/select,",target.getAbsolutePath()).start();else Desktop.getDesktop().open(target.getParentFile());}catch(Exception ex){showError("打开所在位置失败",ex);}});menu.add(folder);
-            JMenu with=new JMenu("打开方式");JMenuItem preview=new JMenuItem("AI Coding for Win7内置预览");preview.addActionListener(e->openOfficePreview(target,true));preview.setEnabled(OfficePreviewPanel.supports(target));with.add(preview);for(final ExternalEditor editor:discoverExternalEditors()){JMenuItem item=new JMenuItem(editor.name);item.addActionListener(e->openWithExecutable(target,editor.executable,editor.name));with.add(item);}JMenuItem system=new JMenuItem("更多软件…");system.addActionListener(e->showSystemOpenWithPicker(target));with.add(system);menu.add(with);link.setComponentPopupMenu(menu);
+            JMenu with=new JMenu("打开方式");JMenuItem preview=new JMenuItem("东安智码内置预览");preview.addActionListener(e->openOfficePreview(target,true));preview.setEnabled(OfficePreviewPanel.supports(target));with.add(preview);for(final ExternalEditor editor:discoverExternalEditors()){JMenuItem item=new JMenuItem(editor.name);item.addActionListener(e->openWithExecutable(target,editor.executable,editor.name));with.add(item);}JMenuItem system=new JMenuItem("更多软件…");system.addActionListener(e->showSystemOpenWithPicker(target));with.add(system);menu.add(with);link.setComponentPopupMenu(menu);
             SimpleAttributeSet component=new SimpleAttributeSet();StyleConstants.setComponent(component,link);document.insertString(document.getLength(),"\n",null);document.insertString(document.getLength()," ",component);document.insertString(document.getLength(),"\n",null);
         }
     }
@@ -6239,7 +6307,7 @@ public class MainFrame extends JFrame {
     private void renderMarkdown(JTextPane pane, String markdown) {
         StyledDocument document = pane.getStyledDocument();
         try {
-            document.remove(0, document.getLength());
+            document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             SimpleAttributeSet normal = new SimpleAttributeSet();
             StyleConstants.setFontFamily(normal, Font.SANS_SERIF);
             StyleConstants.setFontSize(normal, scaledRichTextSize(13));
@@ -6318,6 +6386,7 @@ public class MainFrame extends JFrame {
                                                                     List<String> changedPaths, boolean applied,
                                                                     List<String> agentSteps,
                                                                     List<AgentTraceStep> agentTrace) {
+        if("user".equals(role)) LocalMemory.considerUserMessage(content);
         ConversationMessage message = new ConversationMessage(role, content, System.currentTimeMillis());
         message.setSelectedPaths(selectedPaths);
         message.setChangedPaths(changedPaths);
@@ -6431,7 +6500,7 @@ public class MainFrame extends JFrame {
     }
 
     private void createDatabaseConversation() {
-        String title = JOptionPane.showInputDialog(this, "请输入对话名称：", "数据库新对话");
+        String title = JOptionPane.showInputDialog(applicationHost, "请输入对话名称：", "数据库新对话");
         if (title == null) {
             return;
         }
@@ -6449,7 +6518,7 @@ public class MainFrame extends JFrame {
         if (currentDatabaseConversation == null) {
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "确认删除对话“" + currentDatabaseConversation.getTitle() + "”？\n删除后可在回收站恢复。",
                 "删除数据库对话", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (option != JOptionPane.YES_OPTION) {
@@ -6473,10 +6542,10 @@ public class MainFrame extends JFrame {
     private void openDatabaseConversationRecycleBin() {
         final List<ConversationRecord> archived = projectStore.loadArchivedConversations(DATABASE_CONVERSATION_SCOPE);
         if (archived.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "数据库对话回收站为空。");
+            JOptionPane.showMessageDialog(applicationHost, "数据库对话回收站为空。");
             return;
         }
-        ConversationRecord selected = (ConversationRecord) JOptionPane.showInputDialog(this,
+        ConversationRecord selected = (ConversationRecord) JOptionPane.showInputDialog(applicationHost,
                 "选择要恢复的数据库对话：", "回收站", JOptionPane.PLAIN_MESSAGE,
                 null, archived.toArray(), archived.get(0));
         if (selected == null) {
@@ -6495,7 +6564,7 @@ public class MainFrame extends JFrame {
         if (databaseConversationMessages.isEmpty()) {
             return;
         }
-        int option = JOptionPane.showConfirmDialog(this,
+        int option = JOptionPane.showConfirmDialog(applicationHost,
                 "确认清空数据库操作历史？\n不会影响数据库中的任何数据。",
                 "清空数据库操作历史", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (option != JOptionPane.YES_OPTION) {
@@ -6516,7 +6585,7 @@ public class MainFrame extends JFrame {
         ((ConversationTextPane)databaseConversationArea).beginRendering();
         StyledDocument document = databaseConversationArea.getStyledDocument();
         try {
-            document.remove(0, document.getLength());
+            document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             if (databaseConversationMessages.isEmpty()) {
                 SimpleAttributeSet emptyStyle = conversationTextStyle(
                         new Color(100, 116, 139), Color.WHITE, 13, false);
@@ -6610,7 +6679,7 @@ public class MainFrame extends JFrame {
         }
         StyledDocument document = databaseTraceArea.getStyledDocument();
         try {
-            document.remove(0, document.getLength());
+            document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             if (!tracedMessage.getAgentTrace().isEmpty()) {
                 for (AgentTraceStep step : tracedMessage.getAgentTrace()) {
                     appendDatabaseTraceBlock(document, step);

@@ -13,7 +13,7 @@ test('定点编辑、长文档追加和分片读取只写暂存区，并检测�
     assert.equal(await fs.readFile(path.join(files,'code.java'),'utf8'),'class Example { int x=1; }');
     assert.match((await tools.read_file.execute({path:'code.java'})).text,/x=2/);
     await assert.rejects(()=>tools.edit_file.execute({path:'code.java',oldText:'not found',newText:'bad'}),/不匹配/);
-    const chapter='示例'.repeat(15000);
+    const chapter='东安'.repeat(15000);
     await tools.append_file.execute({path:'document.md',content:chapter,expectedTail:''});
     const tail=await tools.read_text_chunk.execute({path:'document.md',offset:-1,count:10});assert.equal(tail.text,chapter.slice(-10));
     await tools.append_file.execute({path:'document.md',content:'\n第二章',expectedTail:tail.text});

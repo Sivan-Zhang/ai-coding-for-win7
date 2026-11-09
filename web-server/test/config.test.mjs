@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {parseProperties,importDesktopConfig} from '../scripts/import-desktop-config.mjs';
 test('旧版 Java Properties 解码且配置导入保留其他设置',async()=>{
-  assert.deepEqual(parseProperties('# comment\napi.baseUrl=http\\://localhost/v1\nword=\\u793a\\u4f8b\nvalue=first\\\n  second'),{'api.baseUrl':'http://localhost/v1',word:'示例',value:'firstsecond'});
+  assert.deepEqual(parseProperties('# comment\napi.baseUrl=http\\://localhost/v1\nword=\\u4e1c\\u5b89\nvalue=first\\\n  second'),{'api.baseUrl':'http://localhost/v1',word:'东安',value:'firstsecond'});
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'codewise-config-'));
   try {
     const source=path.join(dir,'old.properties'),destination=path.join(dir,'config.json');

@@ -6,7 +6,7 @@ import {randomBytes,createCipheriv,createDecipheriv,randomUUID,createHash} from 
 import {atomicJson,readJson,HttpError,listFiles,safePath} from './storage.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 let activeBridges=0;
-export const defaultSvnUrl='http://127.0.0.1:8091/svn/example/front-demo';
+export const defaultSvnUrl='http://20.14.2.161:8091/svn/DigitalDa_PT/发布区/front-demo';
 export function allowedHost(host,allowed=[]) {if(!allowed.map(s=>s.toLowerCase()).includes(String(host).toLowerCase()))throw new HttpError(403,'此地址尚未获服务器管理员批准，请在服务设置中添加允许的主机');}
 export function svnUrl(value,config) {let u;try{u=new URL(value);}catch{throw new HttpError(400,'SVN地址无效');}if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash)throw new HttpError(400,'SVN仅支持HTTP(S)，认证请使用独立账号字段');allowedHost(u.hostname,config.services?.allowedHosts);return u.href;}
 async function key(config) {

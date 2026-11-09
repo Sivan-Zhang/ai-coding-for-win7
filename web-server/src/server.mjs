@@ -12,6 +12,8 @@ import {publicDatabase,saveDatabase,databaseCall,proposeSql,pendingSql,confirmSq
 import { readRange, proposalFiles } from './project-tools.mjs';
 import {listTrash,trashPath,restoreTrash} from './trash.mjs';
 import {Gallery} from './gallery.mjs';
+import {Usage,featureFor} from './usage.mjs';
+import {thinkingParameters,modelForTurn} from './model-options.mjs';
 import { HttpError,atomicJson,readJson,safeRelative,safePath,listFiles,extractZip,copyStreamLimited,zipFiles } from './storage.mjs';
 export const appRoot = fileURLToPath(new URL('../',import.meta.url));
 const appVersion=JSON.parse(await fs.readFile(path.join(appRoot,'package.json'),'utf8')).version;
@@ -38,6 +40,7 @@ export async function createApp(config,root=appRoot) {
   await fs.mkdir(config.dataDirectory,{recursive:true});
   const auth = new Auth(config.dataDirectory,config.allowRegistration), tasks = new Tasks(config);
   const gallery=new Gallery(config.dataDirectory),toolPreviews=new Map();
+  const usage=new Usage(config.dataDirectory);
   function serveTool(response,html){response.setHeader('X-Frame-Options','SAMEORIGIN');response.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts");response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});response.end(html);}
   const locks = new Set(),imports=new Set(),importStates=new Map();
   async function project(user,projectId,includeDeleted=false) {
@@ -145,6 +148,8 @@ export async function createApp(config,root=appRoot) {
     } finally {await fs.rm(temp,{recursive:true,force:true});}
   }
   const server=http.createServer(async(request,response)=>{
+    let actorId,usageText;
+    response.once('finish',()=>{if(actorId&&response.statusCode>=200&&response.statusCode<300){const feature=featureFor(request.method,new URL(request.url,'http://localhost').pathname,usageText);if(feature)usage.event(actorId,feature).catch(()=>console.error('使用统计写入失败；不影响业务操作'));}});
     response.setHeader('X-Content-Type-Options','nosniff');
     response.setHeader('Referrer-Policy','same-origin');
     response.setHeader('X-Frame-Options','DENY');
@@ -159,7 +164,7 @@ export async function createApp(config,root=appRoot) {
           const target=await safePath(path.join(root,'public'),relative);
           response.writeHead(200,{'Content-Type':relative.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'public, max-age=3600'});response.end(await fs.readFile(target));return;
         }
-        const assets={'/gallery.js':['gallery.js','text/javascript'],'/brand-gallery.css':['brand-gallery.css','text/css'],'/diff.js':['diff.js','text/javascript'],'/workspace-fixes.css':['workspace-fixes.css','text/css'],'/':['index.html','text/html'],'/admin':['admin.html','text/html'],'/admin.js':['admin.js','text/javascript'],'/markdown.js':['markdown.js','text/javascript'],'/app.js':['app.js','text/javascript'],'/modules.js':['modules.js','text/javascript'],'/modules.css':['modules.css','text/css'],'/logo.svg':['logo.svg','image/png'],'/style.css':['style.css','text/css'],'/enhancements.css':['enhancements.css','text/css']};
+        const assets={'/usage.js':['usage.js','text/javascript'],'/productivity.js':['productivity.js','text/javascript'],'/admin.css':['admin.css','text/css'],'/gallery.js':['gallery.js','text/javascript'],'/brand-gallery.css':['brand-gallery.css','text/css'],'/diff.js':['diff.js','text/javascript'],'/workspace-fixes.css':['workspace-fixes.css','text/css'],'/':['index.html','text/html'],'/admin':['admin.html','text/html'],'/admin.js':['admin.js','text/javascript'],'/markdown.js':['markdown.js','text/javascript'],'/app.js':['app.js','text/javascript'],'/modules.js':['modules.js','text/javascript'],'/modules.css':['modules.css','text/css'],'/logo.png':['logo.png','image/png'],'/style.css':['style.css','text/css'],'/enhancements.css':['enhancements.css','text/css']};
         const asset=assets[url.pathname];if(!asset)throw new HttpError(404,'页面不存在');
         response.writeHead(200,{'Content-Type':asset[1]+'; charset=utf-8'});response.end(await fs.readFile(path.join(root,'public',asset[0])));return;
       }
@@ -169,10 +174,13 @@ export async function createApp(config,root=appRoot) {
         const body=await jsonBody(request,4096);
         const user=url.pathname.endsWith('register')?await auth.register(body.username,body.password):await auth.login(body.username,body.password,request.socket.remoteAddress);
         const session=auth.issue(user);
+        actorId=user.id;
         response.setHeader('Set-Cookie',`codewise=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${request.socket.encrypted?'; Secure':''}`);
         return json(response,200,{user:session.user,csrf:session.csrf});
       }
       const session=auth.session(request,method!=='GET'),user=session.user;
+      actorId=user.id;
+      if(url.pathname==='/api/usage/heartbeat'&&method==='POST')return json(response,200,await usage.heartbeat(user.id,session.csrf,await jsonBody(request,1000)));
       if(url.pathname==='/api/gallery'&&method==='GET')return json(response,200,{items:await gallery.list(user)});
       if(url.pathname==='/api/gallery'&&method==='POST')return json(response,201,{item:await gallery.create(user,await jsonBody(request,2*1024*1024))});
       if(url.pathname==='/api/gallery-preview'&&method==='POST'){
@@ -192,6 +200,7 @@ export async function createApp(config,root=appRoot) {
         if(method==='PUT'&&!action)return json(response,200,{item:await gallery.update(user,id,(await jsonBody(request,2000)).status)});throw new HttpError(405,'不支持的方法');}
       if(url.pathname.startsWith('/api/admin/')) {
         if(!user.admin)throw new HttpError(403,'仅管理员可访问管理后台');
+        if(url.pathname==='/api/admin/usage'&&method==='GET'){const days=Number(url.searchParams.get('days')||7);if(![7,30,90].includes(days))throw new HttpError(400,'统计范围仅支持7、30或90天');return json(response,200,await usage.summary(days));}
         if(url.pathname==='/api/admin/overview'&&method==='GET'){
           const users=[];let projectCount=0,fileBytes=0;
           for(const account of await auth.accounts()){
@@ -220,7 +229,7 @@ export async function createApp(config,root=appRoot) {
         if(!(await listSkills(skillsRoot)).some(s=>s.id===skillMatch[1]))throw new HttpError(404,'Skill 不存在');
         await fs.rm(path.join(skillsRoot,skillMatch[1]),{recursive:true,force:true});return json(response,200,{ok:true});
       }
-      if(url.pathname==='/api/me')return json(response,200,{user,csrf:session.csrf,modelConfigured:!!(config.model.baseUrl&&config.model.name),uploadLimitMB:config.maxUploadMB});
+      if(url.pathname==='/api/me')return json(response,200,{user,csrf:session.csrf,modelConfigured:!!(config.model.baseUrl&&config.model.name),uploadLimitMB:config.maxUploadMB,thinking:{format:config.model.thinkingFormat||'none',enabled:config.model.thinkingEnabled===true}});
       if(url.pathname==='/api/services'&&method==='GET')return json(response,200,{svnUrl:config.services?.svnUrl||defaultSvnUrl,allowedHosts:config.services?.allowedHosts||[]});
       if(url.pathname==='/api/services'&&method==='PUT') {
         if(!user.admin)throw new HttpError(403,'只有管理员可以批准服务主机');
@@ -243,7 +252,8 @@ export async function createApp(config,root=appRoot) {
           if(!['http:','https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password)throw new HttpError(400,'接口地址需为 HTTP(S)，不要在地址中填写密码');
           const maxTokens=Number(m.maxTokens||8192),contextWindow=Number(m.contextWindow||32768);
           if(!Number.isInteger(maxTokens)||maxTokens<256||maxTokens>131072||!Number.isInteger(contextWindow)||contextWindow<maxTokens+1024||contextWindow>2000000)throw new HttpError(400,'上下文容量需大于输出上限至少 1024 token');
-          config.model={baseUrl:m.baseUrl.trim().replace(/\/$/,''),name:m.name.trim(),apiKey:m.apiKey?String(m.apiKey):config.model.apiKey,maxTokens,contextWindow};
+          const nextModel={baseUrl:m.baseUrl.trim().replace(/\/$/,''),name:m.name.trim(),apiKey:m.apiKey?String(m.apiKey):config.model.apiKey,maxTokens,contextWindow,thinkingFormat:m.thinkingFormat??config.model.thinkingFormat??'none',thinkingEnabled:m.thinkingEnabled??config.model.thinkingEnabled??false,thinkingTemplate:m.thinkingTemplate??config.model.thinkingTemplate??''};
+          if(typeof nextModel.thinkingEnabled!=='boolean')throw new HttpError(400,'思考开关无效');thinkingParameters(nextModel);config.model=nextModel;
           const existing=await readJson(path.join(root,'config.local.json'),{});
           await atomicJson(path.join(root,'config.local.json'),{...existing,model:config.model,allowRegistration:body.allowRegistration!==false});
           auth.allowRegistration=config.allowRegistration=body.allowRegistration!==false;
@@ -253,10 +263,16 @@ export async function createApp(config,root=appRoot) {
       if(url.pathname==='/api/settings/test' && method==='POST') {
         if(!user.admin)throw new HttpError(403,'只有管理员可以测试模型');
         const base=config.model.baseUrl.replace(/\/chat\/completions\/?$/,'');
-        const result=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',...(config.model.apiKey?{Authorization:'Bearer '+config.model.apiKey}:{})},body:JSON.stringify({model:config.model.name,messages:[{role:'user',content:'请只回复：连接成功'}],max_tokens:64,stream:false}),signal:AbortSignal.timeout(20000)});
+        const result=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',...(config.model.apiKey?{Authorization:'Bearer '+config.model.apiKey}:{})},body:JSON.stringify({model:config.model.name,messages:[{role:'user',content:'请只回复：连接成功'}],max_tokens:64,stream:false,...thinkingParameters(config.model)}),signal:AbortSignal.timeout(20000)});
         if(!result.ok)throw new HttpError(502,'模型接口返回 HTTP '+result.status+'，请检查地址、模型名称与密钥');
         const data=await result.json();if(!data.choices?.[0]?.message?.content)throw new HttpError(502,'接口未返回有效消息，需检查协议');
         return json(response,200,{ok:true,message:String(data.choices[0].message.content).slice(0,500)});
+      }
+      if(url.pathname==='/api/settings/capabilities'&&method==='POST'){
+        if(!user.admin)throw new HttpError(403,'只有管理员可读取模型容量');if(!config.model.baseUrl||!config.model.name)throw new HttpError(400,'请先保存模型地址与名称');
+        const base=config.model.baseUrl.replace(/\/chat\/completions\/?$/,'').replace(/\/$/,'');const result=await fetch(base+'/models',{headers:config.model.apiKey?{Authorization:'Bearer '+config.model.apiKey}:{},signal:AbortSignal.timeout(15000)});if(!result.ok)throw new HttpError(502,'模型列表接口返回HTTP '+result.status+'；可继续手动填写容量');
+        const data=await result.json(),entries=Array.isArray(data.data)?data.data:[],entry=entries.find(m=>m.id===config.model.name);if(!entry)return json(response,200,{found:false,models:entries.slice(0,20).map(m=>String(m.id).slice(0,200)),contextWindow:null,message:'接口未列出当前模型名称，请核对 served-model-name；没有自动修改配置。'});
+        const fields=['max_model_len','context_window','context_length','max_position_embeddings'],field=fields.find(k=>Number.isInteger(entry[k])&&entry[k]>=2048&&entry[k]<=2000000);return json(response,200,{found:true,contextWindow:field?entry[field]:null,field:field||null,message:field?'服务公布的容量，仅供确认后保存；不代表最大输出额度。':'模型列表没有公布容量，继续按部署参数手动填写，不根据模型名称猜测。'});
       }
       if(url.pathname==='/api/projects') {
         if(method==='GET')return json(response,200,{projects:await projects(user)});
@@ -297,7 +313,7 @@ export async function createApp(config,root=appRoot) {
           await saveInfo(p);return {project:p.info,ok:true};
         }));
       }
-      const match=/^\/api\/projects\/([a-f0-9-]{36})\/(publish-tool|trash|restore-trash|copy|move|files|file|upload|download|chat|stop|proposals|apply|discard|undo|conversations|conversation|runs|import-status|database|db-test|db-tables|db-columns|db-preview|db-query|db-propose|db-pending|db-confirm|db-discard|db-result|db-chat|db-stop|db-conversations|db-conversation)$/.exec(url.pathname);
+      const match=/^\/api\/projects\/([a-f0-9-]{36})\/(conversation-export|db-conversation-export|conversation-delete|db-conversation-delete|conversation-restore|db-conversation-restore|publish-tool|trash|restore-trash|copy|move|files|file|upload|download|chat|stop|proposals|apply|discard|undo|conversations|conversation|runs|import-status|database|db-test|db-tables|db-columns|db-preview|db-query|db-propose|db-pending|db-confirm|db-discard|db-result|db-chat|db-stop|db-conversations|db-conversation)$/.exec(url.pathname);
       if(!match)throw new HttpError(404,'接口不存在');
       const p=await project(user,match[1]),action=match[2];
       if(action==='import-status'&&method==='GET'){if(p.info.importStatus==='importing'&&!locks.has(p.key)){p.info.importStatus='failed';p.info.importError='服务重启导致导入中断，请重新获取模板';await atomicJson(path.join(p.base,'project.json'),p.info);}return json(response,200,{project:importStates.get(p.key)||p.info,importing:locks.has(p.key)});}
@@ -323,9 +339,10 @@ export async function createApp(config,root=appRoot) {
       }
       if(action==='db-chat'&&method==='POST') {
         assertIdle(p);const body=await jsonBody(request,60000);if(typeof body.text!=='string'||!body.text.trim()||body.text.length>50000)throw new HttpError(400,'消息需为1–50000字符');if(!(await publicDatabase(dbMeta)).configured)throw new HttpError(400,'请先配置数据库连接');
+        usageText=body.text.trim();
         const selected=await selectSkills(skillsRoot,body.skillIds||[]);
         if(body.images?.length)throw new HttpError(400,'数据库模式暂不接收图片附件，请切回智码模式');
-        return json(response,202,await exclusive(p,()=>tasks.start(p.key+'/database',p.files,dbChatMeta,body.text,[],selected,false,{meta:dbMeta,config:dbConfig})));
+        return json(response,202,await exclusive(p,()=>tasks.start(p.key+'/database',p.files,dbChatMeta,body.text,[],selected,false,{meta:dbMeta,config:dbConfig},modelForTurn(config.model,body.thinkingEnabled))));
       }
       if(action==='db-stop'&&method==='POST'){await tasks.stop(p.key+'/database');return json(response,200,{ok:true});}
       if(action==='runs'&&method==='GET') {
@@ -336,13 +353,26 @@ export async function createApp(config,root=appRoot) {
         records.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return json(response,200,{records:records.slice(0,20)});
       }
       const conversationRoot=action.startsWith('db-')?dbMeta:p.rootMeta,activeId=action.startsWith('db-')?dbId:p.conversationId;
+      if(['conversation-export','db-conversation-export'].includes(action)&&method==='GET'){
+        const meta=activeId==='legacy'?conversationRoot:path.join(conversationRoot,'conversations',activeId),state=await tasks.state(meta);
+        const text='# '+p.info.name+' · '+(action.startsWith('db-')?'数据库对话':'项目对话')+'\n\n'+state.messages.map(t=>'## 用户\n\n'+t.user+'\n\n## 东安智码\n\n'+(t.assistant||t.streaming||'')+(t.error?'\n\n状态：'+t.error:'')).join('\n\n---\n\n');
+        response.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(p.info.name+'-对话.md')});response.end(text);return;
+      }
+      if(['conversation-delete','db-conversation-delete','conversation-restore','db-conversation-restore'].includes(action)&&method==='POST')return json(response,200,await exclusive(p,async()=>{
+        const body=await jsonBody(request,2000),id=body.id,restoring=action.endsWith('restore');if(body.confirm!==true)throw new HttpError(400,'请确认对话操作');if(id!=='legacy'&&!uuidPattern.test(id||''))throw new HttpError(400,'对话标识无效');
+        const file=id==='legacy'?path.join(conversationRoot,'legacy-info.json'):path.join(conversationRoot,'conversations',id,'conversation.json');
+        const info=await readJson(file,id==='legacy'?{id:'legacy',name:'默认对话',createdAt:p.info.createdAt}:null);if(!info)throw new HttpError(404,'对话不存在');
+        if(restoring){if(!info.deletedAt)throw new HttpError(409,'对话不在回收站');delete info.deletedAt;}else{if(info.deletedAt)throw new HttpError(409,'对话已删除');await assertNoProposals(p);info.deletedAt=new Date().toISOString();
+          if(activeId===id){const next={id:randomUUID(),name:'新对话',createdAt:new Date().toISOString()},meta=path.join(conversationRoot,'conversations',next.id);await fs.mkdir(path.join(meta,'staged'),{recursive:true});await atomicJson(path.join(meta,'conversation.json'),next);await atomicJson(path.join(conversationRoot,'active-conversation.json'),{id:next.id});}
+        }await atomicJson(file,info);return {ok:true};
+      }));
       if(['conversations','db-conversations'].includes(action)&&method==='GET') {
-        const items=[{id:'legacy',name:'默认对话',createdAt:p.info.createdAt}];
+        const items=[await readJson(path.join(conversationRoot,'legacy-info.json'),{id:'legacy',name:'默认对话',createdAt:p.info.createdAt})];
         const root=path.join(conversationRoot,'conversations');await fs.mkdir(root,{recursive:true});
         for(const entry of await fs.readdir(root))if(uuidPattern.test(entry)) {
           const info=await readJson(path.join(root,entry,'conversation.json'),null);if(info)items.push(info);
         }
-        return json(response,200,{conversations:items,activeId});
+        return json(response,200,{conversations:items.filter(i=>!i.deletedAt),trash:items.filter(i=>i.deletedAt),activeId});
       }
       if(['conversations','db-conversations'].includes(action)&&method==='POST')return json(response,201,await exclusive(p,async()=>{
         const body=await jsonBody(request,4096),name=body.name||'新对话';
@@ -356,6 +386,7 @@ export async function createApp(config,root=appRoot) {
       if(['conversation','db-conversation'].includes(action)&&method==='PUT')return json(response,200,await exclusive(p,async()=>{
         const {id}=await jsonBody(request,4096);
         if(id!=='legacy'&&(!uuidPattern.test(id)||!await readJson(path.join(conversationRoot,'conversations',id,'conversation.json'),null)))throw new HttpError(404,'对话不存在');
+        const info=await readJson(id==='legacy'?path.join(conversationRoot,'legacy-info.json'):path.join(conversationRoot,'conversations',id,'conversation.json'),{});if(info.deletedAt)throw new HttpError(404,'对话已删除，请先从回收站恢复');
         await atomicJson(path.join(conversationRoot,'active-conversation.json'),{id});return {ok:true};
       }));
       if(action==='files' && method==='GET'){
@@ -430,11 +461,12 @@ export async function createApp(config,root=appRoot) {
       }
       if(action==='chat' && method==='POST') {
         assertIdle(p);const body=await jsonBody(request,15*1024*1024);
+        usageText=typeof body.text==='string'?body.text.trim():'';
         if(typeof body.text!=='string'||!body.text.trim()||body.text.length>50000)throw new HttpError(400,'请输入 1–50000 字符的消息');
         const images=body.images || [];
         if(!Array.isArray(images)||images.length>4||images.some(i=>typeof i.data!=='string'||i.data.length>4*1024*1024||!['image/png','image/jpeg','image/webp','image/gif'].includes(i.mimeType)))throw new HttpError(400,'每次最多 4 张图片，每张不超过约 3MB');
         const skills=await selectSkills(skillsRoot,body.skillIds||[]);
-        return json(response,202,await exclusive(p,()=>tasks.start(p.key,p.files,p.meta,body.text,images,skills,body.authorizeExecution===true)));
+        return json(response,202,await exclusive(p,()=>tasks.start(p.key,p.files,p.meta,body.text,images,skills,body.authorizeExecution===true,null,modelForTurn(config.model,body.thinkingEnabled))));
       }
       if(action==='stop' && method==='POST'){await tasks.stop(p.key);return json(response,200,{ok:true});}
       if(action==='proposals' && method==='GET') {
@@ -487,12 +519,12 @@ export async function createApp(config,root=appRoot) {
     }
   });
   server.requestTimeout=120000;server.headersTimeout=30000;
-  return {server,auth,tasks,close:async()=>{await tasks.close();await Promise.allSettled([...imports]);await new Promise(r=>server.close(r));}};
+  return {server,auth,tasks,usage,close:async()=>{await tasks.close();await Promise.allSettled([...imports]);await new Promise(r=>server.close(r));await usage.queue;}};
 }
 function nextConfig(services){return {services};}
 function jsonValue(value){return {ok:true,revision:value};}
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const config=await loadConfig(),app=await createApp(config);
-  app.server.listen(config.port,config.host,()=>console.log(`AI Coding for Win7 Web · http://${config.host}:${config.port}\n个人工作区：${config.dataDirectory}\n引擎：DeepSeek Harness 0.2.0-rc.2`));
+  app.server.listen(config.port,config.host,()=>console.log(`东安智码 Web · http://${config.host}:${config.port}\n个人工作区：${config.dataDirectory}\n引擎：DeepSeek Harness 0.2.0-rc.2`));
   for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>app.close().then(()=>process.exit(0)));
 }

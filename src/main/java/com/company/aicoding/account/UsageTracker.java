@@ -55,7 +55,7 @@ public final class UsageTracker {
         long now=System.nanoTime();int elapsed=(int)Math.min(15,Math.max(0,TimeUnit.NANOSECONDS.toSeconds(now-lastTick)));lastTick=now;
         boolean focused=false;for(Frame f:Frame.getFrames())if(f.isActive()){focused=true;break;}
         int seconds=focused&&System.currentTimeMillis()-lastInteraction<120000?elapsed:0;
-        recordEvent(session,"heartbeat",seconds);
+        if(seconds>0)recordEvent(session,"heartbeat",seconds);
     }
     private void recordEvent(AccountClient.Session identity,String event,int seconds){
         if(identity==null||identity.server.isEmpty())return;
@@ -76,7 +76,7 @@ public final class UsageTracker {
     private void flush(){
         if(queue.isEmpty()){state="统计已同步";return;}
         // Each batch retains the original identity and destination across account/server changes.
-        Set<String> attempted=new HashSet<>();
+        String failureReason="";Set<String> attempted=new HashSet<>();
         for(int attempt=0;attempt<10&&!queue.isEmpty();attempt++){
             Map<String,Object> first=null;
             for(Map<String,Object> candidate:queue)if(attempted.add(candidate.get("server")+"|"+candidate.get("guestId")+"|"+candidate.get("ingest"))){first=candidate;break;}
@@ -93,8 +93,8 @@ public final class UsageTracker {
                 for(Map<String,Object> item:queue){if(batch.size()>=100)break;if(server.equals(item.get("server"))&&guest.equals(item.get("guestId"))&&Objects.equals(first.get("ingest"),item.get("ingest"))){batch.add(item);events.add(item.get("event"));}}
                 AccountClient.post(server,"/api/events",token,Collections.singletonMap("events",events));
                 queue.removeAll(batch);save();state="统计已同步";
-            }catch(Exception e){state="统计尚未同步（后台离线、凭证失效或事件过期）；本地缓存保留";}
+            }catch(Exception e){String message=String.valueOf(e.getMessage());failureReason=e instanceof java.net.SocketTimeoutException?"连接超时":e instanceof java.net.ConnectException||e instanceof java.net.UnknownHostException?"无法连接账号后台":message.contains("401")||message.contains("403")?"统计凭证失效或无权访问":message.contains("400")?"后台拒收部分历史记录":"后台暂不可用或拒绝接收";state="统计未同步："+failureReason+"；缓存保留";}
         }
-        if(!queue.isEmpty())state="仍有 "+queue.size()+" 条统计待补传；不影响本地工作";
+        if(!queue.isEmpty())state="使用统计待同步 "+queue.size()+" 条"+(failureReason.isEmpty()?"（正在分批补传）":"（"+failureReason+"）")+"；不影响对话和本地文件";
     }
 }

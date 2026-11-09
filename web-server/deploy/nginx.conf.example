@@ -1,0 +1,12 @@
+# Replace the hostname and configure your organization's TLS certificate.
+server {
+    listen 80;
+    server_name codewise.internal;
+    client_max_body_size 100m;
+    location / {
+        proxy_pass http://127.0.0.1:3088;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}

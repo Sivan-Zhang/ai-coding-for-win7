@@ -1,0 +1,22 @@
+[Unit]
+Description=DongAn CodeWise account and usage service
+After=network.target
+
+[Service]
+Type=simple
+User=codewise
+Group=codewise
+WorkingDirectory=/opt/codewise-account
+EnvironmentFile=/etc/codewise-account.env
+ExecStart=/usr/bin/java -Djava.awt.headless=true -cp /opt/codewise-account/codewise-account-server.jar com.company.aicoding.account.UsageServer
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/codewise-account
+
+[Install]
+WantedBy=multi-user.target

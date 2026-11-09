@@ -90,6 +90,7 @@ public class OpenAiCompatibleClient {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RequestContextManager contextManager;
     private java.util.function.Consumer<String> contextProgress;
+    private String lastKnowledgeStatus="";
     private java.util.function.Consumer<String> reasoningListener;
     private java.util.function.BiConsumer<String,Integer> responsePreviewListener;
     private long lastPreviewTime;
@@ -952,7 +953,7 @@ public class OpenAiCompatibleClient {
         addQwenOptions(request);
 
         List<Map<String, String>> messages = new ArrayList<Map<String, String>>();
-        messages.add(message("system", "你是AI Coding for Win7数据库模式的 Loop Agent。你必须根据工具返回的真实结果逐步工作，"
+        messages.add(message("system", "你是东安智码数据库模式的 Loop Agent。你必须根据工具返回的真实结果逐步工作，"
                 + "不得凭空猜测数据库结构或数据。每轮只返回一个合法 JSON action，不要 Markdown 或额外文字。"
                 + "可用 action："
                 + "testConnection（测试连接）；"
@@ -1843,6 +1844,8 @@ public class OpenAiCompatibleClient {
     @SuppressWarnings("unchecked")
     private String prepareRequest(String json) throws IOException {
         Map<String, Object> request = objectMapper.readValue(withMessageAttachments(json), Map.class);
+        String knowledgeStatus=LocalReferenceContext.apply(request);
+        if(contextProgress!=null&&!knowledgeStatus.equals(lastKnowledgeStatus)&&!knowledgeStatus.equals("本地知识库：未启用")){contextProgress.accept(knowledgeStatus);lastKnowledgeStatus=knowledgeStatus;}
         request = contextManager.prepare(request);
         if (contextProgress != null) contextProgress.accept(contextManager.getStatus());
         return objectMapper.writeValueAsString(request);

@@ -23,7 +23,7 @@ public final class SvnTemplateProjectService {
         }
         String url = templateUrl == null ? "" : templateUrl.trim();
         if (url.length() == 0) {
-            throw new IOException("请在“示例项目模板”下方填写 SVN 地址。");
+            throw new IOException("请在“数字东安模板”下方填写 SVN 地址。");
         }
         File parent = parentDirectory.getCanonicalFile();
         File target = new File(parent, name).getCanonicalFile();
@@ -40,7 +40,7 @@ public final class SvnTemplateProjectService {
             client.doExport(SVNURL.parseURIEncoded(url), target, SVNRevision.HEAD, SVNRevision.HEAD,
                     null, false, SVNDepth.INFINITY);
         } catch (SVNException e) {
-            throw new IOException("示例项目模板下载失败：\n" + readableMessage(e), e);
+            throw new IOException("数字东安模板下载失败：\n" + readableMessage(e), e);
         } finally {
             manager.dispose();
         }

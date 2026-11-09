@@ -28,7 +28,7 @@ before(async()=>{
   app=await createApp(config,testRoot);app.server.listen(0,'127.0.0.1');await once(app.server,'listening');base='http://127.0.0.1:'+app.server.address().port;
 }, {timeout:30000});
 after(async()=>{await app?.close();await new Promise(r=>mock?.server.close(r));await fs.rm(temp,{recursive:true,force:true});});
-test('登录页和本地静态资源可访问，不使用外部 CDN',async()=>{const result=await request('/', 'GET',null,null);assert.equal(result.response.status,200);assert.match(result.body.toString(),/AI Coding for Win7/);assert.doesNotMatch(result.body.toString(),/https:\/\//);});
+test('登录页和本地静态资源可访问，不使用外部 CDN',async()=>{const result=await request('/', 'GET',null,null);assert.equal(result.response.status,200);assert.match(result.body.toString(),/东安智码/);assert.doesNotMatch(result.body.toString(),/https:\/\//);});
 test('账号使用个人空间，首个账号为管理员',async()=>{alice=await register('alice');bob=await register('bob');assert.equal(alice.user.admin,true);assert.equal(bob.user.admin,false);const users=JSON.parse(await fs.readFile(path.join(config.dataDirectory,'users.json'),'utf8'));assert.ok(users.every(u=>!u.password&&u.hash&&u.salt));});
 test('未登录和 CSRF 校验阻止非法写入',async()=>{assert.equal((await request('/api/projects','GET',null,null)).response.status,401);assert.equal((await request('/api/projects','POST',{name:'bad'},{cookie:alice.cookie,csrf:'bad'})).response.status,403);});
 test('创建项目且其他账号不能访问',async()=>{const result=await request('/api/projects','POST',{name:'Harness 测试项目'});assert.equal(result.response.status,201);project=result.body.project;assert.equal((await request('/api/projects/'+project.id+'/files','GET',null,bob)).response.status,404);assert.equal((await request('/api/projects','GET',null,bob)).body.projects.length,0);});

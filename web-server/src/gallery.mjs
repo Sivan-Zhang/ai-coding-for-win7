@@ -14,8 +14,8 @@ const skillPresets=[
  ['office-writing','工作汇报与会议纪要','整理周报、会议结论和责任待办','办公效率','依据用户提供的事实整理清晰简练的文稿。汇报含已完成、风险、下一步；纪要含议题、实际结论、责任人、期限。未知内容标为待补充，不编造数据、提升百分比或会议决定。遵守用户格式和字数要求。'],
  ['test-plan','测试用例设计','覆盖正常流程、边界与异常情况','开发辅助','阅读需求及相关实现，设计正常、边界、错误、权限与数据恢复测试。每例注明前置条件、操作、输入和预期；区分计划测试与实际执行，不把未执行测试标为通过。运行前遵守平台授权与隔离限制。']
 ];
-export const builtins=presets.map(([id,title,description,category,icon])=>({id:'builtin-'+id,kind:'app',title,description,category,icon,ownerId:null,author:'AI Coding for Win7',status:'published',builtin:true}));
-const builtinSkills=skillPresets.map(([id,title,description,category,instructions])=>({id:'builtin-skill-'+id,kind:'skill',title,description,category,icon:'✧',ownerId:null,author:'AI Coding for Win7',status:'published',builtin:true,markdown:'---\nname: '+id+'\ndescription: '+description+'\n---\n\n# '+title+'\n\n'+instructions+'\n'}));
+export const builtins=presets.map(([id,title,description,category,icon])=>({id:'builtin-'+id,kind:'app',title,description,category,icon,ownerId:null,author:'东安智码',status:'published',builtin:true}));
+const builtinSkills=skillPresets.map(([id,title,description,category,instructions])=>({id:'builtin-skill-'+id,kind:'skill',title,description,category,icon:'✧',ownerId:null,author:'东安智码',status:'published',builtin:true,markdown:'---\nname: '+id+'\ndescription: '+description+'\n---\n\n# '+title+'\n\n'+instructions+'\n'}));
 function runBuiltin(mode){
  const input=document.getElementById('input'),output=document.getElementById('output'),action=document.getElementById('action'),note=document.getElementById('note'),table=document.getElementById('table');
  const choices={text:['去除空行','按行去重','按行排序','统计字数'],csv:['查看表格'],json:['格式化','压缩'],time:['日期转时间戳','秒时间戳转日期','毫秒时间戳转日期'],unit:['毫米 → 厘米','厘米 → 毫米','毫米 → 米','米 → 毫米','英寸 → 毫米','毫米 → 英寸','克 → 千克','千克 → 克','摄氏度 → 华氏度','华氏度 → 摄氏度'],minutes:['生成会议纪要框架']};
@@ -23,7 +23,7 @@ function runBuiltin(mode){
  choices[mode].forEach(t=>{const o=document.createElement('option');o.textContent=t;action.appendChild(o);});
  const extra=document.createElement('textarea');extra.id='extra';extra.placeholder=mode==='compare'?'粘贴名单B，每行一项':'每行一条规则：旧文本=>新文本';
  if(mode==='compare'||mode==='replace'){const label=document.createElement('label');label.textContent=mode==='compare'?'名单B':'替换规则';label.appendChild(extra);document.querySelector('section').appendChild(label);}
- input.placeholder={text:'粘贴需要整理的文本',csv:'姓名,部门\n张三,研发',json:'{"name":"AI Coding for Win7","value":42}',time:'例如：2026-10-10T09:00:00+08:00 或时间戳',unit:'输入数值，例如 25.4',minutes:'每行一个议题，例如：\n项目进度\n问题与风险\n下一步安排'}[mode];
+ input.placeholder={text:'粘贴需要整理的文本',csv:'姓名,部门\n张三,研发',json:'{"name":"东安智码","value":42}',time:'例如：2026-10-10T09:00:00+08:00 或时间戳',unit:'输入数值，例如 25.4',minutes:'每行一个议题，例如：\n项目进度\n问题与风险\n下一步安排'}[mode];
  function csv(text){let rows=[],row=[],value='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){value+='"';i++;}else if(quoted)quoted=false;else if(value==='')quoted=true;else throw Error('引号须位于字段开头');}else if(!quoted&&(c===','||c==='\n'||c==='\r')){row.push(value);value='';if(c!==','){rows.push(row);row=[];if(c==='\r'&&text[i+1]==='\n')i++;}}else value+=c;}if(quoted)throw Error('CSV引号未闭合');if(value||row.length){row.push(value);rows.push(row);}return rows;}
  if(mode==='compare')input.placeholder='粘贴名单A，每行一个人员、物料或编号';if(mode==='replace')input.placeholder='粘贴需要批量替换的文本';if(mode==='summary')input.placeholder='部门,数量,金额\n研发,2,100\n生产,3,150';
  document.getElementById('run').onclick=()=>{try{const text=input.value;if(text.length>500000)throw Error('请控制在50万字符以内');table.textContent='';let result='',a=action.selectedIndex;

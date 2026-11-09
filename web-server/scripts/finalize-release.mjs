@@ -9,7 +9,7 @@ import {spawn} from 'node:child_process';
 import yazl from 'yazl';
 const root=fileURLToPath(new URL('../',import.meta.url)),release=path.join(root,'release');
 const version=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).version;
-const names=['AI-Coding-for-Win7-Web-'+version+'-windows-x64','AI-Coding-for-Win7-Web-'+version+'-linux-x64'];
+const names=['DongAn-CodeWise-Web-'+version+'-windows-x64','DongAn-CodeWise-Web-'+version+'-linux-x64'];
 for(const name of names){
   const destination=path.join(release,name),manifest=JSON.parse(await fs.readFile(path.join(destination,'BUILD.json'),'utf8'));
   if(manifest.version!==version||manifest.containsUserData!==false)throw new Error('展开目录不是本任务构建的空白部署包');

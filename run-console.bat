@@ -2,13 +2,13 @@
 setlocal
 cd /d "%~dp0"
 
-set "APP_JAR=ai-coding-for-win7-1.1.3.jar"
+set "APP_JAR=ai-coding-client-1.8.1.jar"
 set "JAR_PATH=target\%APP_JAR%"
 if not exist "%JAR_PATH%" set "JAR_PATH=%APP_JAR%"
 
 if not exist "%JAR_PATH%" (
   echo Cannot find %APP_JAR%.
-  echo Run mvn clean package first.
+  echo Run mvn clean package first, or use package-dist.bat to assemble dist.
   pause
   exit /b 1
 )
@@ -16,7 +16,11 @@ if not exist "%JAR_PATH%" (
 if exist "jre8\bin\java.exe" (
   "jre8\bin\java.exe" -jar "%JAR_PATH%"
 ) else (
-  java -jar "%JAR_PATH%"
+  if exist "portable-payload\jre8\bin\java.exe" (
+    "portable-payload\jre8\bin\java.exe" -jar "%JAR_PATH%"
+  ) else (
+    java -jar "%JAR_PATH%"
+  )
 )
 
 endlocal

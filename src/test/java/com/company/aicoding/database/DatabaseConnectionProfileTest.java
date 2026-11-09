@@ -58,10 +58,6 @@ public class DatabaseConnectionProfileTest {
 
     @Test
     public void bundledVendorDriversLoadOnJava8() throws Exception {
-        org.junit.Assume.assumeTrue("Optional vendor JDBC drivers are not distributed with source",
-                new File("portable-payload/drivers/oracle-11g/ojdbc6-11.2.0.4.jar").isFile()
-                && new File("portable-payload/drivers/oracle-12c/ojdbc8-12.2.0.1.jar").isFile()
-                && new File("portable-payload/drivers/dameng-dm8/DmJdbcDriver8-8.1.5.45.jar").isFile());
         assertDriverLoads("portable-payload/drivers/oracle-11g/ojdbc6-11.2.0.4.jar",
                 "oracle.jdbc.OracleDriver");
         assertDriverLoads("portable-payload/drivers/oracle-12c/ojdbc8-12.2.0.1.jar",

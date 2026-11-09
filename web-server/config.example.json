@@ -12,7 +12,7 @@
   "modelIdleTimeoutSeconds": 180,
   "maxTaskSteps": 300,
   "maxOutputContinuations": 3,
-  "services": { "allowedHosts": ["127.0.0.1", "localhost", "127.0.0.1"], "svnUrl": "http://127.0.0.1:8091/svn/example/front-demo", "javaPath": "", "driverDirectory": "bridge/drivers" },
+  "services": { "allowedHosts": ["127.0.0.1", "localhost", "20.14.2.161"], "svnUrl": "http://20.14.2.161:8091/svn/DigitalDa_PT/发布区/front-demo", "javaPath": "", "driverDirectory": "bridge/drivers" },
   "execution": { "backend": "disabled", "distribution": "Ubuntu", "nodeRuntime": "" },
   "model": {
     "baseUrl": "",

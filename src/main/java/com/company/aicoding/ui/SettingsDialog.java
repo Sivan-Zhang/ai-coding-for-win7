@@ -50,7 +50,7 @@ public class SettingsDialog extends JDialog {
     private final JComboBox<String> uiScaleBox = new JComboBox<String>(
             new String[]{"自动（推荐）", "100%", "125%", "150%", "175%"});
     private final JTextField codingConventionDocumentField = new JTextField(34);
-    private final JTextField digitalGenericTemplateSvnUrlField = new JTextField(34);
+    private final JTextField digitalDonganTemplateSvnUrlField = new JTextField(34);
     private final JTextField svnClientExecutableField = new JTextField(34);
     private final JButton advancedToggleButton = new JButton("显示高级设置");
     private final JPanel advancedPanel = new JPanel(new GridBagLayout());
@@ -74,7 +74,8 @@ public class SettingsDialog extends JDialog {
         addRow(commonForm, row++, "API 地址", baseUrlField);
         addRow(commonForm, row++, "API Key", apiKeyField);
         addRow(commonForm, row++, "模型名称", modelField);
-        int advancedRow = 0;
+        int advancedRow = 0;JButton memory=new JButton("查看 / 编辑长期记忆");memory.addActionListener(e->LocalMemory.edit(this));addRow(advancedPanel,advancedRow++,"长期记忆",memory);
+        JButton python=new JButton("环境检测 / 选择解释器 / 安装离线库");python.addActionListener(e->PythonEnvironmentDialog.show(this));addRow(advancedPanel,advancedRow++,"Python 环境",python);
         autoActionsBox.setToolTipText("关闭时逐项确认删除、移动和命令。开启不等于系统沙箱；命令可拥有当前用户的权限。数据库权限独立。");
         autoActionsBox.addActionListener(e->{if(autoActionsBox.isSelected()&&JOptionPane.showConfirmDialog(this,
                 "开启后不再逐项确认项目文件操作、网页访问和终端命令。命令可运行脚本、访问网络，并具有当前 Windows 用户权限。\n这不是操作系统沙箱，仅在可信项目使用；数据库写入仍单独确认。是否开启？",
@@ -86,7 +87,7 @@ public class SettingsDialog extends JDialog {
         addRow(advancedPanel, advancedRow++, "自定义思考参数", new javax.swing.JScrollPane(thinkingTemplateArea));
         thinkingFormatBox.addActionListener(e -> thinkingTemplateArea.setEnabled(thinkingFormatBox.getSelectedIndex() == 4));
         addRow(advancedPanel, advancedRow++, "代码命名规范要求", buildCodingConventionDocumentField());
-        addRow(advancedPanel, advancedRow++, "示例项目模板 SVN 地址", digitalGenericTemplateSvnUrlField);
+        addRow(advancedPanel, advancedRow++, "数字东安模板 SVN 地址", digitalDonganTemplateSvnUrlField);
         addRow(advancedPanel, advancedRow++, "SVN 客户端路径（可选）", buildSvnClientExecutableField());
 
         addRow(advancedPanel, advancedRow++, "超时时间（秒）", timeoutField);
@@ -258,7 +259,7 @@ public class SettingsDialog extends JDialog {
         autoModelWindowBox.setSelected(config.isAutoDetectModelWindow());
         uiScaleBox.setSelectedItem(uiScaleLabel(config.getUiScalePercent()));
         codingConventionDocumentField.setText(config.getCodingConventionDocumentPath());
-        digitalGenericTemplateSvnUrlField.setText(config.getDigitalGenericTemplateSvnUrl());
+        digitalDonganTemplateSvnUrlField.setText(config.getDigitalDonganTemplateSvnUrl());
         svnClientExecutableField.setText(config.getSvnClientExecutablePath());
     }
 
@@ -303,7 +304,7 @@ public class SettingsDialog extends JDialog {
                 readCodingConventionDocumentPath(),
                 readUiScalePercent(),
                 config.getDatabaseType(),
-                requireText(digitalGenericTemplateSvnUrlField, "示例项目模板 SVN 地址"),
+                requireText(digitalDonganTemplateSvnUrlField, "数字东安模板 SVN 地址"),
                 readSvnClientExecutablePath()
         ).withThinking(thinkingEnabledBox.isSelected(), format, template)
                 .withContextBudget(parsePositiveInt(contextTokensField.getText(), "总上下文 Token"),

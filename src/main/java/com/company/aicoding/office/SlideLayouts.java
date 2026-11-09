@@ -26,7 +26,7 @@ public final class SlideLayouts {
             rect(w*.79,h*.22,w*.13,h*.13,new Color(255,255,255,35),true);rect(w*.75,h*.43,w*.2,h*.2,new Color(255,255,255,25),true);return;
         }
         if(type.equals("section")){
-            slide.getBackground().setFillColor(ink);put(spec.path("number").asText(""),w*.06,h*.12,w*.3,h*.2,72,48,accent,true);put(title,w*.06,h*.44,w*.87,h*.2,40,28,Color.WHITE,true);put(text,w*.065,h*.7,w*.85,h*.16,20,16,new Color(209,222,236),false);return;
+            slide.getBackground().setFillColor(new Color(24,42,64));put(spec.path("number").asText(""),w*.06,h*.12,w*.3,h*.2,72,48,new Color(174,207,236),true);put(title,w*.06,h*.44,w*.87,h*.2,40,28,Color.WHITE,true);put(text,w*.065,h*.7,w*.85,h*.16,20,16,new Color(209,222,236),false);return;
         }
         put(title,w*.06,h*.065,w*.88,h*.14,31,25,ink,true);rect(w*.06,h*.225,w*.075,4,accent,false);
         int index=slide.getSlideNumber();put(String.format("%02d",index),w*.88,h*.92,w*.06,h*.04,11,10,muted,false);

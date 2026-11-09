@@ -7,3 +7,12 @@
 Office COM、Java、LibreOffice是不同执行或渲染方式。officeCom先探测能力；未安装Microsoft Office时不能声称已调用Office，使用Java或可选LibreOffice。不要默认要求安装Python或联网下载素材。
 制作演示文稿先拟每页标题与单一观点，按内容密度选择版式，用真实数据或明确的待填写内容；没有来源的数据不能编造。封面、目录、正文、图表、结论要有层级，不用一堆彩色矩形代替设计。
 完成后用officeRenderPages按批获取页面图像，模型看到图片后检查遮挡、溢出、字体、留白和层次；每批最多4页，先检查再读下一批。优先修改有问题的对象，不重建整个文件。通常最多两次针对性修正；没有图像或渲染失败时只能报告结构检查，不能声称已视觉验收。最终列出真实产物、验证范围与未完成项。
+
+用户提供PPT作为模板时，先分批officeRead了解源页型与对象，必要时查看真实页面图；officeCreateFromTemplate的source指定项目内源路径，创建另一个新文件，可用slides选择或重复合适的源页，再增量修改。没有用户模板时先officeTemplates查看真实模板，不要把主题换色当作版式设计。六页及以上的演示文稿按信息结构选用至少三种适合的页型（如章节、对比、指标、图文、时间线），用户明确要求统一简单版式时除外；不编造数据，不为了变化强塞图表。
+
+PPT配色检查必须逐页进行：浅底用深字，深底用浅字；图片背景需检查文字所在区域，必要时加纯色底板。新增文本框未指定color时工具按页面底色选默认字色；显式指定color仍由你负责检查，不要浅灰字配浅灰底。优先保留模板原有可读配色。
+
+## Python 办公脚本
+需要复杂办公格式处理（如下划线、样式、图表）时，可先 environmentInfo 确认自带 Python，再通过已授权 runCommand 执行 .py 脚本。自带 python-docx、python-pptx、openpyxl、xlsxwriter、pandas、numpy、pypdf、reportlab、Pillow、lxml、xlrd、xlwt、requests、beautifulsoup4。优先保存脚本后执行，读取真实退出码和输出，失败据错误修正。先探测 import；禁止擅自向用户系统 Python 安装库或更改系统 PATH。缺依赖可提示设置中的离线库入口。不把生成文件当成已经验证排版；需要视觉审核时使用 officeRenderPages。
+
+Python 执行前先调用 environmentInfo，其结果包含真实导入检查。文件夹或 dist-info 存在不能证明库可用。若遇 DLL 导入失败，文档任务优先改用现有 Java 办公工具；同一依赖失败不要反复尝试。除非用户明确要求修复环境，不要全盘扫描 DLL、下载替换系统 DLL 或安装系统补丁。说明失败组件及可继续的方案，不要消耗大量轮次排查环境。

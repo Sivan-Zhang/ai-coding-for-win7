@@ -1,7 +1,7 @@
 param(
     [string]$Version = "1.8.1",
     [string]$PayloadDirectory = "dist",
-    [string]$ZigPath = ""
+    [switch]$IncludeOfficeRenderer
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,19 +11,16 @@ $payloadPath = Join-Path $root $PayloadDirectory
 $releasePath = Join-Path $root "release"
 $archiverPath = Join-Path $PSScriptRoot "7zip\7za.exe"
 $resourceEditorPath = Join-Path $PSScriptRoot "7zip\rcedit-x64.exe"
+$iconPath = Join-Path $PSScriptRoot "softwarelogo.ico"
 $sourcePath = Join-Path $PSScriptRoot "native-launcher.c"
-$zigPath = if ([string]::IsNullOrWhiteSpace($ZigPath)) {
-    Join-Path $root "tools\zig\zig.exe"
-} else {
-    $ZigPath
-}
-$outputPath = Join-Path $releasePath "ai-coding-for-win7-$Version-Win7-x64-portable.exe"
+$zigPath = Join-Path $root "tmp\zig-windows-x86_64-0.13.0\zig.exe"
+$outputPath = Join-Path $releasePath "DongAn-CodeWise-$Version-Win7-x64-portable.exe"
 $shaPath = "$outputPath.sha256"
 
 foreach ($requiredPath in @(
-        (Join-Path $payloadPath "ai-coding-for-win7.jar"),
+        (Join-Path $payloadPath "ai-coding-client.jar"),
         (Join-Path $payloadPath "jre8\bin\javaw.exe"),
-        $archiverPath, $resourceEditorPath, $sourcePath, $zigPath)) {
+        $archiverPath, $resourceEditorPath, $iconPath, $sourcePath, $zigPath)) {
     if (-not (Test-Path -LiteralPath $requiredPath)) {
         throw "Required portable build file not found: $requiredPath"
     }
@@ -35,10 +32,14 @@ New-Item -ItemType Directory -Path $stagePath -Force | Out-Null
 
 try {
     $archivePath = Join-Path $stagePath "payload.7z"
-    $launcherPath = Join-Path $stagePath "ai-coding-for-win7-launcher.exe"
+    $launcherPath = Join-Path $stagePath "AI-Coding-Client-Launcher.exe"
     Push-Location $payloadPath
     try {
-        & $archiverPath a -t7z $archivePath "*" -r -mx=1 -y | Out-Host
+        $archiveArgs = @('a','-t7z',$archivePath,'*','-r','-mx=1','-y')
+        if (-not $IncludeOfficeRenderer) {
+            $archiveArgs += '-xr!tools\libreoffice'
+        }
+        & $archiverPath @archiveArgs | Out-Host
         if ($LASTEXITCODE -ne 0) {
             throw "Portable payload archive creation failed."
         }
@@ -46,17 +47,20 @@ try {
         Pop-Location
     }
 
-    $windowsHeaders = Join-Path (Split-Path -Parent $zigPath) "lib\libc\include\any-windows-any"
+    $windowsHeaders = Join-Path $root "tmp\zig-windows-x86_64-0.13.0\lib\libc\include\any-windows-any"
     & $zigPath cc -target x86_64-windows-gnu -nostdlib -fno-stack-protector -O2 `
             -isystem $windowsHeaders $sourcePath -o $launcherPath `
             '-Wl,/subsystem:windows' -lkernel32 -luser32
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $launcherPath)) {
         throw "Native portable launcher compilation failed."
     }
-    & $resourceEditorPath $launcherPath --set-file-version "$Version.0" `
+    & $resourceEditorPath $launcherPath --set-icon $iconPath `
+            --set-file-version "$Version.0" `
             --set-product-version "$Version.0" `
-            --set-version-string "FileDescription" "AI Coding for Win7" `
-            --set-version-string "ProductName" "AI Coding for Win7"
+            --set-version-string "FileDescription" "DongAn CodeWise" `
+            --set-version-string "ProductName" "DongAn CodeWise" `
+            --set-version-string "CompanyName" "Internal" `
+            --set-version-string "OriginalFilename" "DongAn-CodeWise-$Version-Win7-x64-portable.exe"
     if ($LASTEXITCODE -ne 0) {
         throw "Could not apply product metadata to the portable launcher."
     }
@@ -88,10 +92,16 @@ try {
     $hash = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash.ToLowerInvariant()
     ($hash + "  " + [System.IO.Path]::GetFileName($outputPath)) |
             Set-Content -LiteralPath $shaPath -Encoding ASCII
-    "AI Coding for Win7 native portable EXE created: $outputPath"
+    "DongAn CodeWise Win7 native portable EXE created: $outputPath"
     "SHA256: $hash"
 } finally {
     if (Test-Path -LiteralPath $stagePath) {
-        Remove-Item -LiteralPath $stagePath -Recurse -Force
+        $resolvedStage = [System.IO.Path]::GetFullPath($stagePath)
+        $expectedParent = [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
+        if ([System.IO.Path]::GetDirectoryName($resolvedStage) -ne $expectedParent -or
+                [System.IO.Path]::GetFileName($resolvedStage) -notmatch '^AI-Coding-Native-[0-9a-f]{32}$') {
+            throw "Refusing to clean an unexpected staging path: $resolvedStage"
+        }
+        Remove-Item -LiteralPath $resolvedStage -Recurse -Force
     }
 }
