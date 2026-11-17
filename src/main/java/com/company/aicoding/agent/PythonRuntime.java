@@ -15,7 +15,7 @@ public final class PythonRuntime {
         String home=System.getenv("CODEWISE_PLUGIN_HOME");if(home!=null)roots.add(new File(home));
         try{File jar=new File(PythonRuntime.class.getProtectionDomain().getCodeSource().getLocation().toURI());roots.add(jar.isDirectory()?jar:jar.getParentFile());}catch(Exception ignored){}
         roots.add(new File(System.getProperty("user.dir")));roots.add(new File("portable-payload"));
-        for(File root:roots){File f=new File(root,"tools/python/python.exe");if(f.isFile())return f.getAbsoluteFile();}return null;
+        for(File root:roots){File f=new File(root,"tools/python/python.exe");if(f.isFile())return f.getAbsoluteFile();}String plugin=com.company.aicoding.market.PluginManager.installedPath("python");return plugin.isEmpty()?null:new File(plugin);
     }
     public static void apply(ProcessBuilder builder){
         File py=executable();if(py==null||!py.isFile())return;

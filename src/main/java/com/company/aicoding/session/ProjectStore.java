@@ -16,6 +16,13 @@ import java.util.List;
 import java.util.UUID;
 
 public class ProjectStore {
+    public String conversationMode(String projectId,String conversationId){
+        try{File file=new File(conversationDir(projectId,conversationId),"workspace-mode.txt");return file.isFile()&&"office".equals(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8).trim())?"office":"coding";}catch(Exception ignored){return "coding";}
+    }
+    public void setConversationMode(String projectId,String conversationId,String mode)throws IOException{
+        if(!"office".equals(mode)&&!"coding".equals(mode))throw new IOException("不支持的工作模式");
+        ensureConversationDir(projectId,conversationId);Files.write(new File(conversationDir(projectId,conversationId),"workspace-mode.txt").toPath(),mode.getBytes(StandardCharsets.UTF_8));
+    }
     private final File baseDir;
     private final File projectsFile;
     private final ObjectMapper objectMapper = new ObjectMapper();

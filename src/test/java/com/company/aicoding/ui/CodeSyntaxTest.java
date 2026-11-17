@@ -13,7 +13,7 @@ public class CodeSyntaxTest {
     }
     @Test public void diffDeletionCommentCannotLeakIntoInsertedCode()throws Exception{
         String text="    1  - /* removed comment\n    2  + public class NewCode {}\n    3  - end */\n";
-        DefaultStyledDocument doc=new DefaultStyledDocument();doc.insertString(0,text,null);CodeSyntax.apply(doc,text,"Demo.java");
+        DefaultStyledDocument doc=new DefaultStyledDocument();doc.insertString(0,text,null);CodeSyntax.apply(doc,text,"Demo.java",true);
         assertColor(doc,text,"public",CodeSyntax.KEYWORD);assertColor(doc,text,"end",CodeSyntax.COMMENT);
     }
     @Test public void plainFilesAndPythonNamesAreNotColoredByCapitalization()throws Exception{

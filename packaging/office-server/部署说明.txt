@@ -1,0 +1,19 @@
+智码 ONLYOFFICE 文档服务（单一预览、编辑、排版审核引擎）
+
+1. Linux 安装 Docker Engine 和 Compose。建议至少4核、8GB内存、40GB可用空间。
+2. 在本目录创建 .env：
+JWT_SECRET=使用openssl rand -hex 32生成
+API_KEY=另用openssl rand -hex 32生成
+PUBLIC_URL=http://服务器IP:8081
+DOCS_PUBLIC_URL=http://服务器IP:8080
+3. 创建 fonts 文件夹，放入有授权的中文字体。
+4. 执行 docker compose up -d。内网无网时，在联网电脑导出镜像再 docker load。
+5. 客户端设置→高级→文档预览中启用在线文档，地址填PUBLIC_URL，密钥填API_KEY。
+6. 打开DOCX/XLSX/PPTX，右侧进入编辑器。编辑器保存后同步回本地；本地同时发生变化时另存在线版本。
+7. 关闭文档前会等待保存。不要强制结束程序。服务器gateway-data保存未回存的文档副本，应纳入备份和清理制度。
+
+部署在可信内网；跨网络访问请通过HTTPS反向代理并限制入口。JWT_SECRET、API_KEY、数据卷不得放入公开发布包。
+在线编辑会上传正在打开的办公文档到该服务器。关闭在线服务可回到本地基础预览。
+服务端使用ONLYOFFICE Docs Community，遵循其AGPLv3及官方版本限制；不包含商业授权。
+Windows7客户端仍使用Java8。内嵌编辑需要可用WebView2运行环境；Win7最后支持的浏览器运行环境与新服务端兼容性需在实际内网验证。缺少时提供浏览器入口。
+不需要给每台客户端安装Office/WPS/LibreOffice或Python办公依赖。

@@ -46,6 +46,11 @@ public final class FoldableCodePane extends JTextPane {
     private final List<Runnable> foldingListeners = new ArrayList<Runnable>();
     private boolean rendering;
     private String syntaxPath = "";
+    private boolean diffMode;
+    private float zoomBaseSize;private double codeZoom=1;
+    public void setDiffMode(boolean diff){diffMode=diff;if(highlightTimer!=null)highlightTimer.restart();}
+    public void zoomBy(int steps){if(zoomBaseSize==0)zoomBaseSize=getFont().getSize2D();codeZoom=Math.max(.6,Math.min(2.5,codeZoom+steps*.1));setFont(getFont().deriveFont((float)(zoomBaseSize*codeZoom)));applySyntaxHighlighting();fireFoldingChanged();revalidate();repaint();}
+
     private final javax.swing.Timer highlightTimer = new javax.swing.Timer(180, e -> applySyntaxHighlighting());
 
     public void setSyntaxPath(String path) {
@@ -58,6 +63,8 @@ public final class FoldableCodePane extends JTextPane {
         setContentType("text/plain");
         setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
         setMargin(new Insets(8, 10, 8, 10));
+        setToolTipText("Ctrl + 滚轮：缩放代码与行号");
+        addMouseWheelListener(e->{if(e.isControlDown()){e.consume();zoomBy(-e.getWheelRotation());}else{JScrollPane scroll=(JScrollPane)SwingUtilities.getAncestorOfClass(JScrollPane.class,this);if(scroll!=null)scroll.dispatchEvent(SwingUtilities.convertMouseEvent(this,e,scroll));}});
         getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -156,6 +163,7 @@ public final class FoldableCodePane extends JTextPane {
         Runnable refresh = new Runnable() {
             @Override
             public void run() {
+                gutter.setFont(FoldableCodePane.this.getFont());
                 gutter.revalidate();
                 gutter.repaint();
             }
@@ -315,7 +323,14 @@ public final class FoldableCodePane extends JTextPane {
         StyledDocument document = getStyledDocument();
         String text = super.getText();
         document.setCharacterAttributes(0, text.length(), style(DEFAULT_TEXT, false, false, null), true);
-        CodeSyntax.apply(document, text, syntaxPath);
+        if(collapsedStarts.isEmpty())CodeSyntax.apply(document,text,syntaxPath,diffMode);
+        else {
+            // Lex complete source first: hidden comment/string boundaries still affect following lines.
+            javax.swing.text.DefaultStyledDocument full=new javax.swing.text.DefaultStyledDocument();
+            try{full.insertString(0,sourceText,null);CodeSyntax.apply(full,sourceText,syntaxPath,diffMode);String[] sourceLines=sourceText.split("\\n",-1),displayLines=text.split("\\n",-1);int[] starts=new int[sourceLines.length];for(int i=1;i<starts.length;i++)starts[i]=starts[i-1]+sourceLines[i-1].length()+1;int displayOffset=0;
+                for(int i=0;i<displayLines.length&&i<visibleSourceLines.size();i++){String line=displayLines[i];int sourceLine=visibleSourceLines.get(i);if(!line.contains("… 已折叠 ")&&sourceLine<starts.length){int sourceOffset=starts[sourceLine],end=sourceOffset+Math.min(line.length(),sourceLines[sourceLine].length());while(sourceOffset<end){javax.swing.text.Element run=full.getCharacterElement(sourceOffset);int count=Math.min(end,run.getEndOffset())-sourceOffset;SimpleAttributeSet ink=new SimpleAttributeSet();StyleConstants.setForeground(ink,StyleConstants.getForeground(run.getAttributes()));document.setCharacterAttributes(displayOffset+sourceOffset-starts[sourceLine],count,ink,false);sourceOffset+=count;}}displayOffset+=line.length()+1;}
+            }catch(javax.swing.text.BadLocationException ignored){}
+        }
         applyDiffColors(document, text);
     }
 
@@ -331,13 +346,14 @@ public final class FoldableCodePane extends JTextPane {
     }
 
     private void applyDiffColors(StyledDocument document, String text) {
+        if(!diffMode)return;
         int offset = 0;
         String[] lines = text.split("\\n", -1);
         for (String line : lines) {
             if (line.matches("^\\s*\\d+\\s{2}[-+]\\s.*")) {
                 boolean inserted = line.indexOf("  + ") >= 0;
                 SimpleAttributeSet background = new SimpleAttributeSet();
-                StyleConstants.setBackground(background, inserted ? new Color(229, 247, 229) : new Color(255, 230, 230));
+                StyleConstants.setBackground(background, inserted ? new Color(229, 243, 230) : new Color(252, 232, 232));
                 document.setCharacterAttributes(offset, line.length(), background, false);
             }
             offset += line.length() + 1;

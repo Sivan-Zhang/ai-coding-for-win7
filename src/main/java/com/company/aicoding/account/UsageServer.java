@@ -16,6 +16,8 @@ import java.util.concurrent.*;
 /** Standalone Linux-capable account/usage service. Never receives project content. */
 public final class UsageServer implements AutoCloseable {
     private final ObjectMapper json = new ObjectMapper();
+    private final com.company.aicoding.update.UpdateRepository updates=new com.company.aicoding.update.UpdateRepository(java.nio.file.Paths.get(System.getenv().getOrDefault("CODEWISE_UPDATE_DIR","./updates")));
+    private final com.company.aicoding.market.PluginRepository plugins=new com.company.aicoding.market.PluginRepository(java.nio.file.Paths.get(System.getenv().getOrDefault("CODEWISE_PLUGIN_DIR",System.getenv().getOrDefault("CODEWISE_DATA","./usage-data")+"/plugins")));
     private final String jdbc;
     private final Connection keeper;
     private final HttpServer http;
@@ -71,7 +73,11 @@ public final class UsageServer implements AutoCloseable {
                     if(in==null)throw new Failure(404,"管理页面缺失");send(ex,200,read(in,200000),"text/html; charset=utf-8");return;
                 }
             }
-            if("/health".equals(path)&&"GET".equals(method)){reply(ex,200,map("ok",true,"version","1.6.0","selfRegistration",true,"passwordResetApproval",true));return;}
+            if("/api/updates/latest".equals(path)&&"GET".equals(method)){byte[] manifest=updates.latest();if(manifest==null){reply(ex,404,map("error","暂无发布版本"));return;}send(ex,200,manifest,"application/json; charset=utf-8");return;}
+            if(path.startsWith("/api/updates/packages/")&&"GET".equals(method)){updates.download(ex,path.substring("/api/updates/packages/".length()));return;}
+            if("/api/plugins/catalog".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(),"application/json; charset=utf-8");return;}
+            if(path.startsWith("/api/plugins/packages/")&&"GET".equals(method)){plugins.download(ex,path.substring("/api/plugins/packages/".length()));return;}
+            if("/health".equals(path)&&"GET".equals(method)){reply(ex,200,map("ok",true,"version",com.company.aicoding.update.BuildInfo.VERSION,"build",com.company.aicoding.update.BuildInfo.BUILD,"uploadPreflight",true,"selfRegistration",true,"passwordResetApproval",true));return;}
             if("/api/register".equals(path)&&"POST".equals(method)) {
                 limitLogin(ex);JsonNode b=body(ex);
                 String name=b.path("name").asText().trim();if(name.isEmpty()||name.length()>80)throw new Failure(400,"请填写有效姓名（最多80字）");
@@ -118,8 +124,8 @@ public final class UsageServer implements AutoCloseable {
                             String id=e.path("id").asText(), kind=e.path("kind").asText();long time=e.path("time").asLong();int seconds=e.path("seconds").asInt();
                             try{UUID.fromString(id);}catch(Exception bad){throw new Failure(400,"事件标识无效");}
                             if(!EVENTS.contains(kind)||time>now+300000||time<now-TimeUnit.DAYS.toMillis(90)||seconds<0||seconds>30||(!"heartbeat".equals(kind)&&seconds!=0))throw new Failure(400,"事件格式或时间无效");
-                            String workspace=e.path("workspace").asText("other");
-                            if(!Arrays.asList("coding","database","other").contains(workspace))throw new Failure(400,"模式无效");
+                            String workspace=e.path("workspace").asText("other");if("office".equals(e.path("assistantMode").asText()))workspace="office";
+                            if(!Arrays.asList("coding","database","office","other").contains(workspace))throw new Failure(400,"模式无效");
                             s.setString(1,id);s.setString(2,user);s.setString(3,kind);s.setLong(4,time);s.setInt(5,seconds);s.setLong(6,now);
                             s.setString(7,workspace);
                             try{s.executeUpdate();accepted++;}catch(SQLException duplicate){if(!"23505".equals(duplicate.getSQLState()))throw duplicate;}
@@ -131,6 +137,16 @@ public final class UsageServer implements AutoCloseable {
             }
             if(path.startsWith("/api/admin/")) {
                 String administrator=authorize(ex,true,false);
+                if("/api/admin/plugins".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(),"application/json; charset=utf-8");return;}
+                if("/api/admin/plugins/remove".equals(path)&&"POST".equals(method)){JsonNode b=body(ex);plugins.remove(b.path("id").asText(),b.path("version").asText(),b.path("platform").asText());reply(ex,200,map("ok",true));return;}
+                if("/api/admin/plugins/upload".equals(path)&&"POST".equals(method)){try{int length=Integer.parseInt(ex.getRequestHeaders().getFirst("X-CodeWise-Manifest-Length"));if(length<2||length>32000)throw new IOException("清单长度无效");byte[] manifest=new byte[length];new DataInputStream(ex.getRequestBody()).readFully(manifest);plugins.publish(ex.getRequestBody(),manifest);reply(ex,200,map("ok",true));}catch(Exception error){throw new Failure(400,"插件上传失败："+error.getMessage());}return;}
+                if("/api/admin/updates/current".equals(path)&&"GET".equals(method)){byte[] manifest=updates.latest();reply(ex,200,map("release",manifest==null?null:json.readTree(manifest)));return;}
+                if("/api/admin/updates/preflight".equals(path)&&"POST".equals(method)){
+                    try{com.company.aicoding.update.UpdateManifest m=updates.preflight(read(ex.getRequestBody(),32000));reply(ex,200,map("ok",true,"version",m.version,"build",m.build,"size",m.size));}
+                    catch(Exception error){throw new Failure(400,"发布前检查未通过："+error.getMessage());}return;
+                }
+                if("/api/admin/updates/upload".equals(path)&&"POST".equals(method)){try{int length=Integer.parseInt(ex.getRequestHeaders().getFirst("X-CodeWise-Manifest-Length"));if(length<2||length>32000)throw new IOException("清单长度无效");byte[] manifest=new byte[length];int offset=0,n;while(offset<length&&(n=ex.getRequestBody().read(manifest,offset,length-offset))!=-1)offset+=n;if(offset!=length)throw new IOException("清单不完整");updates.publish(ex.getRequestBody(),manifest);reply(ex,200,map("ok",true));}catch(Exception error){System.err.println("update-publish: "+error.getClass().getSimpleName()+": "+error.getMessage());throw new Failure(400,"发布失败："+error.getMessage());}return;}
+
                 if("/api/admin/password-resets".equals(path)&&"GET".equals(method)) {
                     List<Map<String,Object>> requests=new ArrayList<>();
                     try(Connection c=connection()){expirePasswordRequests(c);}
@@ -268,13 +284,13 @@ public final class UsageServer implements AutoCloseable {
         }}
         Map<String,Map<String,Object>> byId=new HashMap<>();for(Map<String,Object> row:rows){
             if(Boolean.TRUE.equals(row.get("guest")))row.put("name","游客");
-            row.put("codingSeconds",0L);row.put("databaseSeconds",0L);row.put("otherSeconds",0L);
+            row.put("officeSeconds",0L);row.put("codingSeconds",0L);row.put("databaseSeconds",0L);row.put("otherSeconds",0L);
             row.put("features",new ArrayList<Map<String,Object>>());byId.put(String.valueOf(row.get("id")),row);
         }
         try(Connection c=connection();PreparedStatement s=c.prepareStatement("SELECT user_id,workspace,SUM(seconds) FROM cw_events WHERE happened>=? AND happened<? GROUP BY user_id,workspace")){
             s.setLong(1,from);s.setLong(2,to);try(ResultSet r=s.executeQuery()){while(r.next()){
                 Map<String,Object> row=byId.get(r.getString(1));String mode=r.getString(2);
-                if(row!=null)row.put("coding".equals(mode)?"codingSeconds":"database".equals(mode)?"databaseSeconds":"otherSeconds",r.getLong(3));
+                if(row!=null)row.put("coding".equals(mode)?"codingSeconds":"database".equals(mode)?"databaseSeconds":"office".equals(mode)?"officeSeconds":"otherSeconds",r.getLong(3));
             }}
         }
         try(Connection c=connection();PreparedStatement s=c.prepareStatement("SELECT user_id,kind,COUNT(*) AS total FROM cw_events WHERE happened>=? AND happened<? AND kind NOT IN ('heartbeat','session_start','model_request','model_success','model_failed') GROUP BY user_id,kind ORDER BY total DESC")){
@@ -284,7 +300,7 @@ public final class UsageServer implements AutoCloseable {
         }
         return rows;
     }
-    private static String csv(List<Map<String,Object>> rows){StringBuilder s=new StringBuilder("\ufeff账号,名称,游客,有效秒数,智码秒数,数据库秒数,其他及旧版未分类秒数,最近活跃时间UTC,智码次数,数据库次数,模型请求,请求失败\r\n");for(Map<String,Object> r:rows){for(String key:Arrays.asList("username","name","guest","activeSeconds","codingSeconds","databaseSeconds","otherSeconds","lastSeen","coding","database","requests","failures")){Object v=r.get(key);String text=v==null?"":String.valueOf(v);if("username".equals(key)&&Boolean.TRUE.equals(r.get("guest")))text="游客";if("lastSeen".equals(key)&&v instanceof Number&&((Number)v).longValue()>0)text=Instant.ofEpochMilli(((Number)v).longValue()).toString();if(text.matches("^[=+@-].*"))text="'"+text;s.append('"').append(text.replace("\"","\"\"")).append("\",");}s.setLength(s.length()-1);s.append("\r\n");}return s.toString();}
+    private static String csv(List<Map<String,Object>> rows){StringBuilder s=new StringBuilder("\ufeff账号,名称,游客,有效秒数,智码秒数,数据库秒数,办公秒数,其他及旧版未分类秒数,最近活跃时间UTC,智码次数,数据库次数,模型请求,请求失败\r\n");for(Map<String,Object> r:rows){for(String key:Arrays.asList("username","name","guest","activeSeconds","codingSeconds","databaseSeconds","officeSeconds","otherSeconds","lastSeen","coding","database","requests","failures")){Object v=r.get(key);String text=v==null?"":String.valueOf(v);if("username".equals(key)&&Boolean.TRUE.equals(r.get("guest")))text="游客";if("lastSeen".equals(key)&&v instanceof Number&&((Number)v).longValue()>0)text=Instant.ofEpochMilli(((Number)v).longValue()).toString();if(text.matches("^[=+@-].*"))text="'"+text;s.append('"').append(text.replace("\"","\"\"")).append("\",");}s.setLength(s.length()-1);s.append("\r\n");}return s.toString();}
     private static String passwordHash(String password)throws Exception{if(password==null||password.length()<8||password.length()>200)throw new Failure(400,"密码需8至200位");byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);return Base64.getEncoder().encodeToString(salt)+":"+Base64.getEncoder().encodeToString(derive(password,salt));}
     private static byte[] derive(String p,byte[] salt)throws Exception{PBEKeySpec spec=new PBEKeySpec(p.toCharArray(),salt,120000,256);try{return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();}finally{spec.clearPassword();}}
     private static boolean verify(String p,String encoded)throws Exception{if(encoded==null)return false;String[] pair=encoded.split(":");return pair.length==2&&MessageDigest.isEqual(Base64.getDecoder().decode(pair[1]),derive(p,Base64.getDecoder().decode(pair[0])));}

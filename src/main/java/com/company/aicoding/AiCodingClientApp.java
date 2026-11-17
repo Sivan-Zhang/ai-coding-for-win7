@@ -13,6 +13,7 @@ import com.formdev.flatlaf.util.UIScale;
 
 public class AiCodingClientApp {
     public static void main(String[] args) {
+        try{if(!SingleInstance.acquire())return;}catch(java.io.IOException ex){javax.swing.JOptionPane.showMessageDialog(null,ex.getMessage(),"东安智码",javax.swing.JOptionPane.ERROR_MESSAGE);return;}
         final AppConfig startupConfig = AppConfig.load();
         Thread pythonCheck=new Thread(()->com.company.aicoding.agent.PythonHealthCheck.report(false),"python-environment-check");
         pythonCheck.setDaemon(true);pythonCheck.start();
@@ -31,8 +32,11 @@ public class AiCodingClientApp {
                 }
 
                 MainFrame frame = new MainFrame(startupConfig);
+                SingleInstance.attach(frame);
                 frame.showLoginPage();
                 frame.setVisible(true);
+                com.company.aicoding.ui.ScreenshotHotkey.initialize(com.company.aicoding.ui.MainFrame::captureScreenshot);
+                com.company.aicoding.update.UpdateController.start(frame);
             }
         });
     }

@@ -5,6 +5,12 @@ try { Add-Type -AssemblyName System.Web.Extensions } catch { [Console]::Error.Wr
 $json=New-Object System.Web.Script.Serialization.JavaScriptSerializer
 function Reply($value){[Console]::WriteLine($json.Serialize($value));[Console]::Out.Flush()}
 function Trace-Stage($stage){[IO.File]::AppendAllText(([IO.Path]::Combine([IO.Path]::GetDirectoryName($Request),'diagnostic.log')),([DateTime]::Now.ToString('s')+' '+$stage+[Environment]::NewLine),$utf8)}
+function Close-OfficeDocument {
+ if($doc -eq $null){return}
+ if($ext -eq '.pptx'){$doc.Saved=-1;$doc.Close()}
+ elseif($ext -eq '.docx'){$saveChanges=[object]0;$originalFormat=[object][Type]::Missing;$routeDocument=[object][Type]::Missing;$doc.Close([ref]$saveChanges,[ref]$originalFormat,[ref]$routeDocument)}
+ else{$doc.Close($false)}
+}
 function New-OfficeApplication($name){
  $names=@($name,($name+'.14'));if($name -eq 'Word.Application'){$names+=@('KWPS.Application','WPS.Application')}elseif($name -eq 'Excel.Application'){$names+=@('KET.Application','ET.Application')}else{$names+=@('KWPP.Application','WPP.Application')}
  if($spec.ContainsKey('engine') -and $spec['engine'] -eq 'office32'){$names=@(($name+'.14'),$name)}
@@ -31,6 +37,6 @@ try {
  }
  if($hwnd -eq 0){Trace-Stage 'COM/MainWindowHandle not available; requesting native document-window discovery'}
  Trace-Stage ('Window ready '+$hwnd);Reply @{ok=$true;hwnd=$hwnd}
- while(($line=[Console]::ReadLine()) -ne $null){try{$command=$json.DeserializeObject($line);$action=[string]$command['action'];if($action -eq 'save' -or $action -eq 'save-close'){$doc.Save()};if($action -eq 'save-close' -or $action -eq 'close'){if($ext -eq '.pptx'){$doc.Saved=-1;$doc.Close()}else{$doc.Close($false)};$doc=$null;Reply @{ok=$true;closed=$true};break};Reply @{ok=$true;saved=$true}}catch{Reply @{ok=$false;error=$_.Exception.Message}}}
+ while(($line=[Console]::ReadLine()) -ne $null){try{$command=$json.DeserializeObject($line);$action=[string]$command['action'];if($action -eq 'save' -or $action -eq 'save-close'){$doc.Save()};if($action -eq 'save-close' -or $action -eq 'close'){Close-OfficeDocument;$doc=$null;Reply @{ok=$true;closed=$true;id=$command['id']};break};Reply @{ok=$true;saved=$true;id=$command['id']}}catch{Reply @{ok=$false;error=$_.Exception.Message;id=$command['id']}}}
 }catch{Trace-Stage ($_.Exception.ToString()+' '+$_.ScriptStackTrace);$errorText=$_.Exception.Message;try{$errorText+=' HRESULT=0x'+$_.Exception.HResult.ToString('X8')}catch{};Reply @{ok=$false;error=$errorText}}
-finally{if($doc -ne $null){try{if($ext -eq '.pptx'){$doc.Saved=-1;$doc.Close()}else{$doc.Close($false)}}catch{};try{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($doc)}catch{}};if($app -ne $null){if($owns){try{$app.Quit()}catch{}};try{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($app)}catch{}}}
+finally{if(Test-Path -LiteralPath ([IO.Path]::Combine([IO.Path]::GetDirectoryName($Request),'detach.flag'))){$doc=$null;$app=$null;$owns=$false};if($doc -ne $null){try{Close-OfficeDocument}catch{};try{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($doc)}catch{}};if($app -ne $null){if($owns){try{$app.Quit()}catch{}};try{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($app)}catch{}}}

@@ -106,6 +106,8 @@ public final class MessageAttachmentTray extends JPanel {
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) addFiles(Arrays.asList(chooser.getSelectedFiles()));
     }
 
+    public boolean addImage(java.awt.image.BufferedImage image) { if (busy || importing || pending().size() >= 8) return false; importItems(java.util.Collections.<File>emptyList(), image); return true; }
+
     public void addFiles(List<File> files) { importItems(new ArrayList<File>(files), null); }
 
     private void importItems(final List<File> sources, final Image image) {

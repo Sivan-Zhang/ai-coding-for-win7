@@ -5,9 +5,9 @@ Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 
 basePath = fso.GetParentFolderName(WScript.ScriptFullName)
-jarPath = fso.BuildPath(basePath, "target\ai-coding-client-1.8.1.jar")
+jarPath = fso.BuildPath(basePath, "target\ai-coding-client-1.10.5.jar")
 If Not fso.FileExists(jarPath) Then
-    jarPath = fso.BuildPath(basePath, "ai-coding-client-1.8.1.jar")
+    jarPath = fso.BuildPath(basePath, "ai-coding-client-1.10.5.jar")
 End If
 
 If Not fso.FileExists(jarPath) Then

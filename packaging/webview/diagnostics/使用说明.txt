@@ -1,0 +1,14 @@
+请在出现问题的Windows 7虚拟机中运行，而不是在宿主机运行。
+
+1. 解压全部文件到一个可以写入的目录。
+2. 双击 Run-Diagnostic.cmd。
+3. 如果出现浏览器测试窗口，确认是否显示 {"ok":true}，然后关闭这个测试窗口，诊断才会继续。
+4. 结束后会打开 embedded-office-diagnostic.txt。把这个文件的内容发来。
+
+工具会检查.NET和WebView2注册信息，并直接启动智码使用的同一个OfficeWebHost-v2.exe，记录原始错误与退出码。
+测试仅访问宿主机 http://192.168.67.1:12581/health，不读取办公文档，不提交账号密码。
+如果单独的宿主程序也无法运行，优先定位.NET/WebView2/DLL加载问题；如果单独运行正常，则继续检查内嵌父窗口句柄和焦点处理。
+
+默认自动定位当前用户安装的智码。自定义或便携安装目录无法定位时，可在命令行指定：
+  Run-Diagnostic.cmd -ClientDirectory "你的智码安装目录"
+安装目录指含active-version.txt的目录；便携版则指含tools文件夹的目录。

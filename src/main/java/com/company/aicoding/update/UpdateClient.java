@@ -1,0 +1,15 @@
+package com.company.aicoding.update;
+import okhttp3.*;import java.io.*;import java.nio.file.*;import java.util.concurrent.TimeUnit;import java.util.function.IntConsumer;
+public final class UpdateClient {
+ private final String base;private final java.security.PublicKey key;private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(4,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).callTimeout(15,TimeUnit.MINUTES).followRedirects(false).followSslRedirects(false).build();
+ public UpdateClient(String base)throws IOException{this(base,UpdateManifest.publicKey());}
+ public UpdateClient(String base,java.security.PublicKey key)throws IOException{this.key=key;this.base=com.company.aicoding.account.AccountClient.normalize(base);if(this.base.isEmpty())throw new IOException("更新服务器未配置");}
+ public UpdateManifest check()throws IOException{Request request=new Request.Builder().url(base+"/api/updates/latest?platform="+BuildInfo.PLATFORM+"&channel="+BuildInfo.CHANNEL).build();try(Response response=http.newBuilder().readTimeout(8,TimeUnit.SECONDS).callTimeout(8,TimeUnit.SECONDS).build().newCall(request).execute()){if(response.code()==404||response.code()==204)return null;if(!response.isSuccessful()||response.body()==null)throw new IOException("检查更新失败，HTTP "+response.code());if(response.body().contentLength()>32000)throw new IOException("版本清单过大");ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream in=response.body().byteStream()){byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1){if(bytes.size()+n>32000)throw new IOException("版本清单过大");bytes.write(b,0,n);}}UpdateManifest manifest=UpdateManifest.parse(bytes.toByteArray(),key);return manifest.build>BuildInfo.BUILD?manifest:null;}}
+ public Path download(UpdateManifest manifest,Path directory,IntConsumer progress)throws IOException{
+  Files.createDirectories(directory);Path target=directory.resolve(manifest.file);if(Files.isRegularFile(target)){try{manifest.verifyPackage(target);progress.accept(100);return target;}catch(IOException ignored){}}
+  Path part=Files.createTempFile(directory,"download-",".part");try{try(Response response=http.newCall(new Request.Builder().url(base+"/api/updates/packages/"+manifest.file).build()).execute()){
+   if(!response.isSuccessful()||response.body()==null)throw new IOException("下载失败，HTTP "+response.code()+"；稍后可重试");if(response.body().contentLength()>0&&response.body().contentLength()!=manifest.size)throw new IOException("下载响应大小与签名清单不符");
+   try(InputStream in=response.body().byteStream();OutputStream out=Files.newOutputStream(part)){byte[] b=new byte[65536];long count=0;int previous=-1,n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("更新下载已取消");count+=n;if(count>manifest.size)throw new IOException("下载超过声明大小");out.write(b,0,n);int percent=(int)(count*100/manifest.size);if(percent!=previous){progress.accept(percent);previous=percent;}}}
+  }manifest.verifyPackage(part);Files.move(part,target,StandardCopyOption.REPLACE_EXISTING);Files.write(directory.resolve("downloaded-manifest.json"),manifest.json());return target;}finally{Files.deleteIfExists(part);}
+ }
+}

@@ -28,8 +28,11 @@ final class CodeSyntax {
         if(ext.equals("bash")||ext.equals("shell"))ext="sh";
         if (Arrays.asList("html", "htm", "vue").contains(ext)) return "text/html";
         if (Arrays.asList("xml", "svg", "xhtml", "pom").contains(ext)) return "text/xml";
-        if (Arrays.asList("js", "jsx", "ts", "tsx").contains(ext)) return "text/javascript";
-        if (Arrays.asList("cpp", "hpp", "cc").contains(ext)) return "text/cpp";
+        if (Arrays.asList("js", "jsx", "mjs", "cjs").contains(ext)) return "text/javascript";
+        if (Arrays.asList("ts","tsx").contains(ext)) return "text/typescript";
+        if (Arrays.asList("kt","kts").contains(ext)) return "text/kotlin";
+        if (ext.equals("scala")) return "text/scala";
+        if (Arrays.asList("cpp", "hpp", "cc", "h", "cxx").contains(ext)) return "text/cpp";
         if (ext.equals("cs")) return "text/cs";
         if (ext.equals("py")) return "text/python";
         if (ext.equals("sh")) return "text/unix";
@@ -39,7 +42,8 @@ final class CodeSyntax {
         if (Arrays.asList("java", "c", "css", "sql", "json", "php", "go", "properties").contains(ext)) return "text/" + ext;
         return "text/plain";
     }
-    static void apply(StyledDocument doc, String text, String path) {
+    static void apply(StyledDocument doc, String text, String path) {apply(doc,text,path,false);}
+    static void apply(StyledDocument doc, String text, String path,boolean diff) {
         TokenMaker lexer = TokenMakerFactory.getDefaultInstance().getTokenMaker(language(path));
         int state = TokenTypes.NULL, oldState=TokenTypes.NULL, offset = 0;
         String language=language(path);
@@ -48,7 +52,7 @@ final class CodeSyntax {
         for (String line : text.split("\n", -1)) {
             // Diff prefixes are presentation, not source code.
             java.util.regex.Matcher p = java.util.regex.Pattern.compile("^\\s*\\d+  ([-+ ]) ").matcher(line);
-            int prefix = p.find() ? p.end() : 0;
+            int prefix = diff && p.find() ? p.end() : 0;
             boolean deleted=prefix>0&&"-".equals(p.group(1));
             boolean context=prefix>0&&" ".equals(p.group(1));
             int lineState=deleted?oldState:state;

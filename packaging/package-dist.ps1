@@ -8,9 +8,9 @@ $ErrorActionPreference = "Stop"
 
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $dist = Join-Path $root "dist"
-$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-client-1.8.1.jar")
+$targetJar = Join-Path $root (Join-Path $BuildDirectory "ai-coding-client-1.10.5.jar")
 $targetExe = Join-Path $root (Join-Path $BuildDirectory "ai-coding-client.exe")
-$distJar = Join-Path $dist "ai-coding-client-1.8.1.jar"
+$distJar = Join-Path $dist "ai-coding-client-1.10.5.jar"
 $distExe = Join-Path $dist "ai-coding-client.exe"
 $logs = Join-Path $dist "logs"
 $bundledJre = Join-Path $root "jre8"

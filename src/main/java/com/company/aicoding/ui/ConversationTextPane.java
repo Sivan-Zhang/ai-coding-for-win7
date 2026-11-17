@@ -6,7 +6,9 @@ import java.awt.*;
 
 /** A conversation must not stretch its paragraphs to fill a tall viewport. */
 final class ConversationTextPane extends JTextPane {
+    static final String USER_MESSAGE_WIDTH="userMessagePreferredWidth";
     double zoom = 1;
+    private boolean resizeLayoutPending;
     private boolean follow=true;
     private Point saved=new Point();
     private int renderVersion;
@@ -32,7 +34,12 @@ final class ConversationTextPane extends JTextPane {
                             public void paint(Graphics graphics,Shape allocation){
                                 if(Boolean.TRUE.equals(getAttributes().getAttribute("userBubble"))){
                                     Rectangle r=allocation.getBounds();int left=(int)StyleConstants.getLeftIndent(getAttributes()),right=(int)StyleConstants.getRightIndent(getAttributes());
-                                    Graphics g=graphics.create();try{g.setColor(new Color(226,238,254));g.fillRoundRect(r.x+Math.max(0,left-8),r.y,Math.max(0,r.width-left-right+8),r.height,16,16);}finally{g.dispose();}
+                                    Element parent=getElement().getParentElement();int index=parent.getElementIndex(getStartOffset());Object group=getAttributes().getAttribute("userBubbleGroup");
+                                    boolean previous=sameBubble(parent,index-1,group),next=sameBubble(parent,index+1,group);
+                                    Graphics2D g=(Graphics2D)graphics.create();try{g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(new Color(232,238,248));int x=r.x+Math.max(0,left-8),w=Math.max(0,r.width-left-right+8),arc=16;
+                                        if(previous&&next)g.fillRect(x,r.y,w,r.height);
+                                        else{g.fillRoundRect(x,r.y,w,r.height,arc,arc);if(previous)g.fillRect(x,r.y,w,Math.min(r.height,arc));if(next)g.fillRect(x,r.y+Math.max(0,r.height-arc),w,Math.min(r.height,arc));}
+                                    }finally{g.dispose();}
                                 }super.paint(graphics,allocation);
                             }
                             public float getMaximumSpan(int axis) {
@@ -42,7 +49,29 @@ final class ConversationTextPane extends JTextPane {
             }
         });
         ((DefaultCaret)getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        addComponentListener(new java.awt.event.ComponentAdapter(){
+            public void componentResized(java.awt.event.ComponentEvent event){
+                if(resizeLayoutPending)return;resizeLayoutPending=true;
+                SwingUtilities.invokeLater(()->{resizeLayoutPending=false;refreshUserMessageLayout();});
+            }
+        });
     }
+    /** Reflow existing paragraphs only: do not rebuild messages, rescale fonts or change scroll-follow state. */
+    private void refreshUserMessageLayout(){
+        Insets in=getInsets();float available=Math.max(0,getWidth()-in.left-in.right-com.formdev.flatlaf.util.UIScale.scale(12f));
+        if(available<=0)return;
+        StyledDocument document=getStyledDocument();Element root=document.getDefaultRootElement();
+        for(int i=0;i<root.getElementCount();i++){
+            Element paragraph=root.getElement(i);AttributeSet attrs=paragraph.getAttributes();Object value=attrs.getAttribute(USER_MESSAGE_WIDTH);
+            if(!(value instanceof Number)||((Number)value).floatValue()<=0)continue;
+            float indent=StyleConstants.getAlignment(attrs)==StyleConstants.ALIGN_RIGHT?0:Math.max(0,available-Math.min(available*.72f,((Number)value).floatValue()));
+            if(Math.abs(StyleConstants.getLeftIndent(attrs)-indent)<.25f)continue;
+            SimpleAttributeSet changed=new SimpleAttributeSet();StyleConstants.setLeftIndent(changed,indent);
+            int start=paragraph.getStartOffset();document.setParagraphAttributes(start,Math.max(0,Math.min(document.getLength(),paragraph.getEndOffset())-start),changed,false);
+        }
+        revalidate();repaint();
+    }
+    private static boolean sameBubble(Element parent,int index,Object group){if(index<0||index>=parent.getElementCount())return false;AttributeSet a=parent.getElement(index).getAttributes();return Boolean.TRUE.equals(a.getAttribute("userBubble"))&&java.util.Objects.equals(group,a.getAttribute("userBubbleGroup"));}
     public boolean getScrollableTracksViewportWidth() { return true; }
     void finishRendering() {
         StyledDocument doc = getStyledDocument();
@@ -52,6 +81,9 @@ final class ConversationTextPane extends JTextPane {
             AttributeSet attrs = run.getAttributes();
             int length = Math.min(doc.getLength(), run.getEndOffset()) - offset;
             Component component = StyleConstants.getComponent(attrs);
+            Icon icon=StyleConstants.getIcon(attrs);
+            if(icon instanceof MascotAssets.AvatarIcon && zoom!=1){SimpleAttributeSet resized=new SimpleAttributeSet();StyleConstants.setIcon(resized,MascotAssets.avatar((int)Math.round(icon.getIconWidth()*zoom)));doc.setCharacterAttributes(offset,length,resized,false);}
+
             if (component != null && seen.add(component)) scaleComponent(component);
             SimpleAttributeSet scaled = new SimpleAttributeSet();
             StyleConstants.setFontSize(scaled, Math.max(8, (int)Math.round(StyleConstants.getFontSize(attrs)*zoom)));
@@ -60,6 +92,7 @@ final class ConversationTextPane extends JTextPane {
             if (component == null && zoom != 1) doc.setCharacterAttributes(offset, length, scaled, false);
             offset += length;
         }
+        refreshUserMessageLayout();
         revalidate(); repaint();
         final int version=++renderVersion;final Point position=new Point(saved);
         SwingUtilities.invokeLater(()->{

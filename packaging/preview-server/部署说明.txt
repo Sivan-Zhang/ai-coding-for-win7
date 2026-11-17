@@ -1,0 +1,45 @@
+东安智码 服务端排版预览（Gotenberg）
+
+用途：将 Word / Excel / PowerPoint 转成 PDF，返回客户端现有预览窗口。
+这是排版预览服务，不是在线协同编辑器。客户端仍为 Java 8 / Swing，不必安装 LibreOffice 或现代浏览器内核。
+
+一、Linux 在线准备
+在可用 Docker 的服务器执行 docker compose up -d（本目录已提供 compose.yaml）。
+只向受控内网客户端开放3000端口。默认不接入任何公网演示服务。
+正式发布时，请将镜像改成验收后的固定版本或镜像digest；示例9-libreoffice为9系列滚动标签。
+访问 http://服务器IP:3000/health 检查服务。
+
+二、内网离线搬运
+在同架构、可联网的准备机执行：
+ docker pull gotenberg/gotenberg:9-libreoffice
+ docker save -o gotenberg-image.tar gotenberg/gotenberg:9-libreoffice
+将tar及compose.yaml搬入内网，执行：
+ docker load -i gotenberg-image.tar
+ docker compose up -d
+请确认内网已有Docker/Compose；本包不含镜像或Docker安装文件。
+
+三、字体
+服务端必须安装文档使用的中文字体，否则可能替换字体、错位或出现方框。
+可将已有可用的字体放到fonts目录，取消compose.yaml的字体挂载注释，重建容器后使用实际文档验收。
+如换行/分页仍与本机Office不同，应核对字体与LibreOffice排版差异；服务端转换不能保证与MS Office逐像素一致。
+
+四、客户端
+设置 → 展开高级选项 → 文档预览 → 本地/内网服务器预览设置。
+填写 http://服务器IP:3000，勾选启用内网服务器转换，保存。
+然后在文档预览的“打开方式→服务器排版预览”，或“更多→排版预览（PDF）”中转换当前文档。
+只在请求排版预览或模型调用渲染工具时上传当前文档；普通知识库检索不会因此整库上传。
+未启用时保留原有本地流程。服务异常时当前本地预览仍可使用。
+客户端校验HTTP状态及PDF文件头、限制返回大小，并缓存同内容与同服务地址的PDF。
+当前上传转换上限100MB，约150秒总超时；服务端若更严格，应按服务端上限处理。
+接口只启用/保存地址，不会替你部署内网服务器。
+
+五、验收
+可先在服务器使用小文件：
+ curl -X POST http://127.0.0.1:3000/forms/libreoffice/convert -F files=@test.docx -o test.pdf
+再用客户端测试同一份中文Word、Excel与PPT，核对页数、字体、表格和图片。
+本次已经通过本机模拟服务的上传/缓存/错误响应测试；尚未在你的Linux服务器实际转换或内网联调。
+
+官方资料（2026-11-11核对）：
+https://gotenberg.dev/docs/getting-started/installation
+https://gotenberg.dev/docs/libreoffice/convert
+https://gotenberg.dev/docs/8.x/getting-started/routes

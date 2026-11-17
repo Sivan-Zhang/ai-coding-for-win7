@@ -26,6 +26,21 @@ public class UsageServerTest {
     }
     private JsonNode user()throws Exception{call("/api/admin/users",admin,map("username","tester","displayName","测试人员","password","UserPassword-1234"));assertEquals(200,status);return call("/api/login","",map("username","tester","password","UserPassword-1234"));}
     private Map<String,Object> event(String kind,int seconds){return map("id",UUID.randomUUID().toString(),"kind",kind,"time",System.currentTimeMillis(),"seconds",seconds);}
+    @Test public void acceptsOfficeTelemetryUsingLegacyCompatibleEnvelope()throws Exception{
+        JsonNode u=user();Map<String,Object> office=event("heartbeat",11);office.put("workspace","other");office.put("assistantMode","office");
+        call("/api/events",u.path("ingestToken").asText(),map("events",Collections.singletonList(office)));assertEquals(200,status);
+        JsonNode report=call("/api/admin/stats",admin,null);assertEquals(200,status);JsonNode row=null;for(JsonNode candidate:report.path("users"))if(candidate.path("username").asText().equals("tester"))row=candidate;
+        assertNotNull(row);assertEquals(11,row.path("officeSeconds").asInt());assertEquals(0,row.path("codingSeconds").asInt());
+    }
+    @Test public void updatePublicationRequiresAdministrator()throws Exception{
+        call("/api/admin/updates/current","",null);assertEquals(401,status);
+        JsonNode u=user();call("/api/admin/updates/current",u.path("token").asText(),null);assertEquals(403,status);
+        call("/api/admin/updates/current",admin,null);assertEquals(200,status);
+        Request.Builder request=new Request.Builder().url(url+"/api/admin/updates/upload").header("X-CodeWise-Manifest-Length","2").post(RequestBody.create(MediaType.parse("application/octet-stream"),new byte[]{'{','}'}));
+        try(Response response=http.newCall(request.build()).execute()){assertEquals(401,response.code());}
+        request.header("Authorization","Bearer "+admin);
+        try(Response response=http.newCall(request.build()).execute()){assertEquals(400,response.code());}
+    }
     @Test public void acceptsEightCharacterPasswordsAndRejectsSeven()throws Exception{
         call("/api/register","",map("name","八位测试","employeeNo","eightchars","password","1234567"));assertEquals(400,status);
         call("/api/register","",map("name","八位测试","employeeNo","eightchars","password","12345678"));assertEquals(200,status);

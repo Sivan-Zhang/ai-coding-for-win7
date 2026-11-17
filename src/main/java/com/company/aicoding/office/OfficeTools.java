@@ -19,7 +19,7 @@ import java.util.*;
 /** Offline Office operations. JSON batches are applied in memory and committed atomically. */
 public final class OfficeTools {
     public static final String HELP = "办公工具：officeRead(paths=[文件],startLine=起始对象编号,endLine=结束编号)，返回稳定的段落/工作表/幻灯片编号；Word可query=outline获取章节索引，或query=find:关键词定位段落，再按编号读取/修改。"
-        + "officeWrite(paths=[文件.docx/xlsx/pptx],query=JSON字符串)，JSON={create:true或false,operations:[...]}。create=true仅新建；修改前先officeRead。"
+        + "officeWrite(paths=[文件.docx/xlsx/pptx],query=JSON字符串)，JSON={create:true或false,operations:[...]}。create=true仅新建；修改前先officeRead。默认修改另存为智码副本，后续操作使用返回的新路径；只有用户明确要求覆盖时才指定inPlace:true，覆盖前仍备份。"
         + "可选顶层theme=blue/minimal/dark。Word操作：{op:paragraph,text:正文,heading:1}追加标题/段落；{op:replaceParagraph,index:从0起,text:新文字}；{op:table,rows:[[字符串]]}追加表格；{op:tableCell,table:从0起,row:从0起,column:从0起,text:新值}；{op:image,path:项目图片路径,width:点,height:点}追加图片。"
         + "Excel操作：{op:sheet,name:工作表名}；{op:cells,sheet:工作表名,start:A1,rows:[[字符串或数字或布尔]]}；公式字符串以=开头；{op:columnWidth,sheet:工作表名,column:从0起,width:字符数}；{op:header,sheet:表名,row:从0起}设置表头样式和冻结行。"
         + "PPT操作：{op:slide,title:标题,text:正文,layout:cover/section/content/twoColumn/metrics/timeline/bars/imageRight,rightTitle:右栏标题,rightText:右栏正文}追加页。metrics需items:[{label,value,detail}]2—4项；timeline需items:[{label,detail}]3—5项；bars需items:[{label,value:非负数}]2—6项（可编辑形状比较图，不是原生数据图表）；imageRight的image=项目内图片路径。控制密度，文字超出容量须拆页，不得编造指标。{op:replaceSlide,index:从0起,title:标题,text:正文,layout:版式}替换该页；{op:removeSlide,index:从0起}；{op:image,slide:从0起,path:项目图片路径,x:点,y:点,width:点,height:点}；"
@@ -64,6 +64,7 @@ public final class OfficeTools {
         verifyRevision(file,spec.path("expectedSha256").asText());
         if(!ops.isArray()||ops.size()==0||ops.size()>100)throw new IOException("operations须包含1—100项操作");
         boolean create=spec.path("create").asBoolean(false);
+        if(!create&&!spec.path("inPlace").asBoolean(false))file=OfficeSafety.workingCopy(file);
         String theme=spec.path("theme").asText("blue"),accent=theme.equals("minimal")?"374151":theme.equals("dark")?"60A5FA":"245BBA";
         if(create&&file.exists())throw new IOException("文件已存在，请先读取，再以create=false增量修改");
         if(!create&&!file.isFile())throw new IOException("修改目标不存在，新建时请设置create=true");

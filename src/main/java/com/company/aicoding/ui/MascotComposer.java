@@ -1,0 +1,43 @@
+package com.company.aicoding.ui;
+import com.formdev.flatlaf.util.UIScale;import javax.swing.*;import java.awt.*;import java.awt.event.*;import java.awt.image.BufferedImage;
+/** The input owns the pet state; the workspace owns its overlay, so dragging never clips to the input. */
+final class MascotComposer extends JLayeredPane {
+ static final int DRAG_FRAME_MILLIS=300;
+ enum State{PERCHED,IDLE,GRABBED,LANDING,BLINK}
+ private final JPanel composer;private JPanel arena;private State state=State.PERCHED,restState=State.PERCHED;private long stateSince=System.currentTimeMillis(),nextBlink=stateSince+6500;
+ private double freeX=.8,freeY=.6,dockX=1;private boolean pressed,moved,wasPerched;private Point pressPoint,grabOffset;
+ private final JComponent mascot=new JComponent(){
+  protected void paintComponent(Graphics graphics){Graphics2D g=(Graphics2D)graphics.create();try{g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.setRenderingHint(RenderingHints.KEY_ALPHA_INTERPOLATION,RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY);g.setRenderingHint(RenderingHints.KEY_RENDERING,RenderingHints.VALUE_RENDER_QUALITY);BufferedImage image=currentImage();Rectangle crop=currentCrop();g.drawImage(image,0,0,getWidth(),getHeight(),crop.x,crop.y,crop.x+crop.width,crop.y+crop.height,null);}finally{g.dispose();}}
+  public boolean contains(int x,int y){if(x<0||y<0||x>=getWidth()||y>=getHeight())return false;Rectangle crop=currentCrop();int xx=crop.x+Math.min(crop.width-1,(int)((long)x*crop.width/Math.max(1,getWidth()))),yy=crop.y+Math.min(crop.height-1,(int)((long)y*crop.height/Math.max(1,getHeight())));return (currentImage().getRGB(xx,yy)>>>24)>24;}
+ };
+ private BufferedImage lastAnimatedImage;
+ private final Timer animation=new Timer(50,e->tick());
+ MascotComposer(JPanel composer){this.composer=composer;setOpaque(false);add(composer,JLayeredPane.DEFAULT_LAYER);add(mascot,JLayeredPane.PALETTE_LAYER);mascot.setToolTipText("发仔");mascot.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));MouseAdapter mouse=new MouseAdapter(){
+  public void mousePressed(MouseEvent e){if(e.isPopupTrigger()){popup(e);return;}if(!SwingUtilities.isLeftMouseButton(e)||arena==null)return;pressed=true;moved=false;wasPerched=perched();pressPoint=SwingUtilities.convertPoint(mascot,e.getPoint(),arena);double rx=e.getX()/(double)Math.max(1,mascot.getWidth()),ry=e.getY()/(double)Math.max(1,mascot.getHeight());setState(State.GRABBED);Dimension size=petSize();grabOffset=new Point((int)Math.round(rx*size.width),(int)Math.round(ry*size.height));movePet(pressPoint.x-grabOffset.x,pressPoint.y-grabOffset.y,size);}
+  public void mouseDragged(MouseEvent e){if(!pressed||arena==null)return;Point point=SwingUtilities.convertPoint(mascot,e.getPoint(),arena);if(point.distance(pressPoint)>=UIScale.scale(4))moved=true;movePet(point.x-grabOffset.x,point.y-grabOffset.y,petSize());}
+  public void mouseReleased(MouseEvent e){if(e.isPopupTrigger()){pressed=false;popup(e);return;}if(!pressed)return;pressed=false;if(!moved){restState=wasPerched?State.PERCHED:State.IDLE;setState(State.BLINK);layoutPet();return;}int edge=getY()+bandHeight(),center=mascot.getX()+mascot.getWidth()/2;boolean near=center>=getX()&&center<=getX()+getWidth()&&(Math.abs(mascot.getY()+mascot.getHeight()-edge)<=UIScale.scale(45)||Math.abs(mascot.getY()+mascot.getHeight()/2-edge)<=UIScale.scale(30));if(near){dockX=clamp((mascot.getX()-getX())/(double)Math.max(1,getWidth()-petSize(State.PERCHED).width-UIScale.scale(24)));restState=State.PERCHED;setState(State.PERCHED);}else{rememberFreePosition();restState=State.IDLE;setState(State.LANDING);}layoutPet();}
+ };mascot.addMouseListener(mouse);mascot.addMouseMotionListener(mouse);MascotPreferences.register(this);}
+ void setPetEnabled(boolean enabled){mascot.setVisible(enabled);pressed=false;if(!enabled){animation.stop();if(state==State.GRABBED)setState(wasPerched?State.PERCHED:State.IDLE);}else{if(isDisplayable())animation.start();layoutPet();}revalidate();if(getParent()!=null){getParent().revalidate();getParent().repaint();}}
+ void attachPet(JPanel workspace){arena=workspace;workspace.add(mascot);workspace.setComponentZOrder(mascot,0);}
+ private boolean perched(){return state==State.PERCHED||(state==State.BLINK&&restState==State.PERCHED);}
+ private void setState(State next){state=next;stateSince=System.currentTimeMillis();mascot.repaint();}
+ private int elapsedFrame(int delay){return (int)((System.currentTimeMillis()-stateSince)/delay);}
+ private BufferedImage currentImage(){switch(state){case PERCHED:return DesktopPetAssets.PEEK;case BLINK:return (restState==State.PERCHED?DesktopPetAssets.PEEK_BLINK:DesktopPetAssets.BLINK)[Math.min(4,elapsedFrame(80))];case GRABBED:return DesktopPetAssets.DRAG[new int[]{0,1,2,1}[elapsedFrame(DRAG_FRAME_MILLIS)%4]];case LANDING:return DesktopPetAssets.LAND[Math.min(3,elapsedFrame(120))];default:return DesktopPetAssets.IDLE[new int[]{0,1,2,3,2,1}[elapsedFrame(280)%6]];}}
+ private Rectangle currentCrop(){return perched()?DesktopPetAssets.PEEK_BOUNDS:DesktopPetAssets.BODY_BOUNDS;}
+ private Dimension petSize(){return petSize(perched()?State.PERCHED:State.IDLE);}
+ private Dimension petSize(State mode){Rectangle r=mode==State.PERCHED?DesktopPetAssets.PEEK_BOUNDS:DesktopPetAssets.BODY_BOUNDS;double scale=UIScale.scale(100)/(double)DesktopPetAssets.REFERENCE_BOUNDS.width;return new Dimension(Math.max(1,(int)Math.round(r.width*scale)),Math.max(1,(int)Math.round(r.height*scale)));}
+ private static double clamp(double n){return Math.max(0,Math.min(1,n));}
+ private void movePet(int x,int y,Dimension size){Container parent=mascot.getParent();if(parent==null)return;Rectangle old=mascot.getBounds();mascot.setBounds(Math.max(0,Math.min(x,Math.max(0,parent.getWidth()-size.width))),Math.max(0,Math.min(y,Math.max(0,parent.getHeight()-size.height))),size.width,size.height);parent.repaint(old.union(mascot.getBounds()).x,old.union(mascot.getBounds()).y,old.union(mascot.getBounds()).width,old.union(mascot.getBounds()).height);}
+ private void rememberFreePosition(){if(arena==null)return;freeX=clamp(mascot.getX()/(double)Math.max(1,arena.getWidth()-mascot.getWidth()));freeY=clamp(mascot.getY()/(double)Math.max(1,arena.getHeight()-mascot.getHeight()));}
+ void layoutPet(){if(!mascot.isVisible())return;Dimension size=petSize();if(arena==null){mascot.setBounds(Math.max(0,getWidth()-size.width-UIScale.scale(24)),Math.max(0,bandHeight()-size.height+UIScale.scale(2)),size.width,size.height);return;}if(pressed)return;if(perched())movePet(getX()+(int)Math.round(dockX*Math.max(0,getWidth()-size.width-UIScale.scale(24))),getY()+bandHeight()-size.height+UIScale.scale(2),size);else movePet((int)Math.round(freeX*Math.max(0,arena.getWidth()-size.width)),(int)Math.round(freeY*Math.max(0,arena.getHeight()-size.height)),size);}
+ void returnToInput(){pressed=false;restState=State.PERCHED;setState(State.PERCHED);dockX=1;layoutPet();}
+ private void popup(MouseEvent e){JPopupMenu menu=new JPopupMenu();JMenuItem home=new JMenuItem("回到输入框");home.addActionListener(a->returnToInput());menu.add(home);menu.show(mascot,e.getX(),e.getY());}
+ int bandHeight(){return MascotPreferences.enabled()?UIScale.scale(58):0;}
+ int chromeHeight(){Insets in=composer.getInsets();int height=in.top+in.bottom;BorderLayout layout=(BorderLayout)composer.getLayout();for(String side:new String[]{BorderLayout.NORTH,BorderLayout.SOUTH}){Component c=layout.getLayoutComponent(side);if(c!=null&&c.isVisible())height+=c.getPreferredSize().height;}return height;}
+ public Dimension getPreferredSize(){Dimension d=composer.getPreferredSize();return new Dimension(d.width,d.height+bandHeight());}
+ public Dimension getMinimumSize(){return new Dimension(0,UIScale.scale(95)+bandHeight());}
+ public void doLayout(){int top=bandHeight();composer.setBounds(0,top,getWidth(),Math.max(0,getHeight()-top));layoutPet();}
+ private void tick(){if(!mascot.isShowing())return;long now=System.currentTimeMillis();if(state==State.BLINK&&now-stateSince>=400){setState(restState);nextBlink=now+6500;layoutPet();}else if(state==State.LANDING&&now-stateSince>=480){setState(State.IDLE);nextBlink=now+6500;}else if(state==State.IDLE&&now>=nextBlink){restState=State.IDLE;setState(State.BLINK);}BufferedImage image=currentImage();if(image!=lastAnimatedImage){lastAnimatedImage=image;mascot.repaint();}}
+ public void addNotify(){super.addNotify();if(MascotPreferences.enabled())animation.start();}
+ public void removeNotify(){animation.stop();pressed=false;if(state==State.GRABBED)setState(wasPerched?State.PERCHED:State.IDLE);super.removeNotify();}
+}

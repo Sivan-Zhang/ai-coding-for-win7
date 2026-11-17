@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ConversationMessage {
+    private java.util.List<com.company.aicoding.ui.KnowledgeLibrary.Citation> knowledgeCitations=new java.util.ArrayList<com.company.aicoding.ui.KnowledgeLibrary.Citation>();
+    public java.util.List<com.company.aicoding.ui.KnowledgeLibrary.Citation> getKnowledgeCitations(){return knowledgeCitations==null?java.util.Collections.emptyList():knowledgeCitations;}
+    public void setKnowledgeCitations(java.util.List<com.company.aicoding.ui.KnowledgeLibrary.Citation> value){knowledgeCitations=value;}
     private String role;
     private String content;
     private long timestamp;

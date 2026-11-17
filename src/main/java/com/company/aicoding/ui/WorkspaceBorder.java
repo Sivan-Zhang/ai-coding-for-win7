@@ -12,7 +12,7 @@ final class WorkspaceBorder extends AbstractBorder {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(224, 229, 236));
+            g.setColor(new Color(224, 228, 234));
             int arc = UIScale.scale(12);
             g.drawRoundRect(x, y, width - 1, height - 1, arc, arc);
         } finally { g.dispose(); }

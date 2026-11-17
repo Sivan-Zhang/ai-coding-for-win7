@@ -41,7 +41,9 @@ public class AgentToolRegistry {
             for(String path:referencePaths)if(path.toLowerCase(java.util.Locale.ROOT).contains(q)){if(index++<start)continue;if(count>=40||out.length()+path.length()>5000)break;out.append(index).append(". ").append(path).append('\n');count++;}
             return out+"\n参考总数="+referencePaths.size()+"；本页="+count+"；下一页 startLine="+(start+count+1)+"。按需读取，不能声称已读完未读取的文件。";
         }});
-        register(new AgentTool(){public String getName(){return "fetchWebPage";}public String getDescription(){return "读取公开或内网 HTTP(S) 网页正文和链接，query=网址；不执行脚本，不携带浏览器账号";}public String execute(File root,AgentAction action)throws IOException{return new WebPageReader().read(root,action.getQuery());}});
+        register(new AgentTool(){public String getName(){return "pluginList";}public String getDescription(){return "查询内网应用市场已签名的兼容插件和环境，不访问互联网";}public String execute(File root,AgentAction action)throws IOException{StringBuilder result=new StringBuilder("内网应用市场：\n");for(com.company.aicoding.market.PluginManifest p:com.company.aicoding.market.PluginManager.catalog())result.append(p.id).append(" | capability=").append(p.capability).append(" | ").append(p.name).append(" | ").append(p.version).append('\n');return result.toString();}});
+        register(new AgentTool(){public String getName(){return "pluginInstall";}public String getDescription(){return "补齐内网环境，query=能力名；仅用户已开启自动补齐且后台允许自动安装时执行";}public String execute(File root,AgentAction action)throws IOException{return com.company.aicoding.market.PluginManager.ensure(action.getQuery());}});
+        register(new AgentTool(){public String getName(){return "fetchWebPage";}public String getDescription(){return "仅访问任务中已确认的内部 HTTP(S) 网页正文和链接，query=内网网址；环境未接通互联网，不执行脚本，不携带浏览器账号";}public String execute(File root,AgentAction action)throws IOException{return new WebPageReader().read(root,action.getQuery());}});
         register(new AgentTool() {
             @Override
             public String getName() {

@@ -14,7 +14,7 @@ public final class UsageTracker {
     private static volatile UsageTracker active;
     private static volatile String workspace="other";
     public static synchronized void setWorkspace(String value){
-        String next="workspace".equals(value)?"coding":"database".equals(value)?"database":"other";
+        String next="workspace".equals(value)?"coding":"database".equals(value)?"database":"office".equals(value)?"office":"other";
         if(next.equals(workspace))return;
         if(active!=null)active.sample();
         workspace=next;
@@ -64,7 +64,7 @@ public final class UsageTracker {
     }
     private void enqueue(AccountClient.Session identity,String kind,int seconds,String mode,long time)throws IOException {
         if(identity==null||identity.server.isEmpty())return;
-        Map<String,Object> e=new LinkedHashMap<>();e.put("id",UUID.randomUUID().toString());e.put("kind",kind);e.put("time",time);e.put("seconds",seconds);e.put("workspace",mode);
+        Map<String,Object> e=new LinkedHashMap<>();e.put("id",UUID.randomUUID().toString());e.put("kind",kind);e.put("time",time);e.put("seconds",seconds);e.put("workspace","office".equals(mode)?"other":mode);if("office".equals(mode))e.put("assistantMode","office");
         Map<String,Object> item=new LinkedHashMap<>();item.put("server",identity.server);item.put("guestId",identity.guestId);item.put("userId",identity.userId);item.put("ingest",identity.ingestToken);item.put("event",e);
         if(queue.size()>=200000){state="统计缓存已满，暂停新增统计；不影响本地工作";return;}
         queue.add(item);save();

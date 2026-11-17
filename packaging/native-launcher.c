@@ -170,6 +170,7 @@ static int applicationMain(void) {
     cacheKey = ((unsigned long long) selfAttributes.ftLastWriteTime.dwHighDateTime << 32)
             | selfAttributes.ftLastWriteTime.dwLowDateTime;
     /* Optional renderer lives beside the user's EXE, outside the temporary app cache. */
+    SetEnvironmentVariableW(L"CODEWISE_LAUNCHER_PATH", selfPath);
     if (copyWide(pluginHome, MAX_PATH, selfPath)) {
         SIZE_T end = 0;
         while (pluginHome[end]) { end++; }

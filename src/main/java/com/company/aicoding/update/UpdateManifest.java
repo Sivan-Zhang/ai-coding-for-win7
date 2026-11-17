@@ -1,0 +1,16 @@
+package com.company.aicoding.update;
+import com.fasterxml.jackson.databind.*;import java.io.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.security.*;import java.security.spec.*;import java.util.*;
+public final class UpdateManifest {
+ public String packageType="portable";
+ public String version,platform,channel,file,sha256,notes,signature;public long build,size;
+ public static final long MAX_SIZE=512L*1024*1024;
+ public static UpdateManifest parse(byte[] bytes,PublicKey key)throws IOException{
+  if(bytes.length>32000)throw new IOException("版本清单过大");try{JsonNode n=new ObjectMapper().readTree(bytes);UpdateManifest m=new UpdateManifest();m.packageType=n.path("packageType").asText("portable");m.version=n.path("version").asText();m.build=n.path("build").asLong();m.platform=n.path("platform").asText();m.channel=n.path("channel").asText();m.file=n.path("file").asText();m.size=n.path("size").asLong();m.sha256=n.path("sha256").asText();m.notes=n.path("notes").asText();m.signature=n.path("signature").asText();m.validate();Signature verifier=Signature.getInstance("SHA256withRSA");verifier.initVerify(key);verifier.update(m.canonical());if(!verifier.verify(Base64.getDecoder().decode(m.signature)))throw new IOException("更新发布签名不匹配，未接受此版本");return m;}catch(IOException e){throw e;}catch(Exception e){throw new IOException("更新清单或签名无效",e);}
+ }
+ public void validate()throws IOException{if(!Arrays.asList("portable","installer").contains(packageType)||!version.matches("[A-Za-z0-9._-]{1,60}")||build<1||!BuildInfo.PLATFORM.equals(platform)||!BuildInfo.CHANNEL.equals(channel)||!file.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,120}\\.exe")||file.contains("..")||size<2||size>MAX_SIZE||!sha256.matches("[a-f0-9]{64}")||notes==null||notes.length()>6000)throw new IOException("更新清单字段不符合要求");}
+ public byte[] canonical(){return (version+"\n"+build+"\n"+platform+"\n"+channel+"\n"+file+"\n"+size+"\n"+sha256+"\n"+notes+("installer".equals(packageType)?"\ninstaller":"")).getBytes(StandardCharsets.UTF_8);}
+ public byte[] json()throws IOException{return new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(this);}
+ public static PublicKey publicKey()throws IOException{try(InputStream in=UpdateManifest.class.getResourceAsStream("/update-public-key.der")){if(in==null)throw new IOException("尚未配置更新信任公钥");ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[2048];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(out.toByteArray()));}catch(GeneralSecurityException e){throw new IOException("更新公钥无效",e);}}
+ public static String hash(Path file)throws IOException{try{MessageDigest digest=MessageDigest.getInstance("SHA-256");try(InputStream in=Files.newInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);}StringBuilder text=new StringBuilder();for(byte b:digest.digest())text.append(String.format("%02x",b&255));return text.toString();}catch(GeneralSecurityException e){throw new IOException(e);}}
+ public void verifyPackage(Path path)throws IOException{if(Files.size(path)!=size||!sha256.equals(hash(path)))throw new IOException("更新文件大小或SHA256不匹配，未安装");try(InputStream in=Files.newInputStream(path)){if(in.read()!='M'||in.read()!='Z')throw new IOException("更新文件不是Windows可执行包");}}
+}

@@ -181,6 +181,8 @@ public class AppConfig {
         this.svnClientExecutablePath = safeTrim(svnClientExecutablePath);
     }
 
+    private static String migrateInternalUrl(String value){String url=value.trim().replaceAll("/+$","");return (url.equals("http://20.14.3.131")||url.equals("http://20.14.3.131/v1"))?"http://20.14.3.131:12000/v1":value;}
+
     public static AppConfig load() {
         // The single-file launcher runs from a temporary directory. Keep user settings outside it.
         if (!DEFAULT_FILE.isFile()) {
@@ -227,9 +229,9 @@ public class AppConfig {
         }
 
         AppConfig loaded = new AppConfig(
-                properties.getProperty("api.baseUrl", ""),
+                migrateInternalUrl(properties.getProperty("api.baseUrl", "http://20.14.3.131:12000/v1")),
                 properties.getProperty("api.key", ""),
-                properties.getProperty("api.model", "Qwen3-32B"),
+                properties.getProperty("api.model", "Qwen3.8-27B"),
                 parseInt(properties.getProperty("api.timeoutSeconds"), 120),
                 parseDouble(properties.getProperty("api.temperature"), 0.2d),
                 parseInt(properties.getProperty("api.maxTokens"), DEFAULT_MAX_TOKENS),

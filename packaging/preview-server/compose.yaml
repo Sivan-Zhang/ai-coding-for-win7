@@ -1,0 +1,9 @@
+services:
+  gotenberg:
+    image: gotenberg/gotenberg:9-libreoffice
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    # Optional: install the fonts used by your documents in this local directory.
+    # volumes:
+    #   - ./fonts:/usr/local/share/fonts/custom:ro
