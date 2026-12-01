@@ -33,7 +33,7 @@ public class AiCodingClientApp {
 
                 MainFrame frame = new MainFrame(startupConfig);
                 SingleInstance.attach(frame);
-                frame.showLoginPage();
+                frame.resumeEmployeeLogin();
                 frame.setVisible(true);
                 com.company.aicoding.ui.ScreenshotHotkey.initialize(com.company.aicoding.ui.MainFrame::captureScreenshot);
                 com.company.aicoding.update.UpdateController.start(frame);

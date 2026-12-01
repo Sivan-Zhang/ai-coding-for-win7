@@ -76,6 +76,7 @@ public final class UsageServer implements AutoCloseable {
             if("/api/updates/latest".equals(path)&&"GET".equals(method)){byte[] manifest=updates.latest();if(manifest==null){reply(ex,404,map("error","暂无发布版本"));return;}send(ex,200,manifest,"application/json; charset=utf-8");return;}
             if(path.startsWith("/api/updates/packages/")&&"GET".equals(method)){updates.download(ex,path.substring("/api/updates/packages/".length()));return;}
             if("/api/plugins/catalog".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(),"application/json; charset=utf-8");return;}
+            if("/api/plugins/download-catalog".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(true),"application/json; charset=utf-8");return;}
             if(path.startsWith("/api/plugins/packages/")&&"GET".equals(method)){plugins.download(ex,path.substring("/api/plugins/packages/".length()));return;}
             if("/health".equals(path)&&"GET".equals(method)){reply(ex,200,map("ok",true,"version",com.company.aicoding.update.BuildInfo.VERSION,"build",com.company.aicoding.update.BuildInfo.BUILD,"uploadPreflight",true,"selfRegistration",true,"passwordResetApproval",true));return;}
             if("/api/register".equals(path)&&"POST".equals(method)) {
@@ -89,6 +90,19 @@ public final class UsageServer implements AutoCloseable {
                 requestPasswordReset(b.path("employeeNo").asText(),b.path("newPassword").asText());
                 // Deliberately identical for absent/disabled/admin identities: do not enumerate accounts.
                 reply(ex,200,map("ok",true,"message","申请已接收，请联系管理员核验身份并审核。审核通过前原密码保持有效。"));return;
+            }
+            if("/api/employee-login".equals(path)&&"POST".equals(method)) {
+                limitLogin(ex);
+                String employee = body(ex).path("employeeNo").asText().trim().toLowerCase(Locale.ROOT);
+                try(Connection c=connection(); PreparedStatement s=c.prepareStatement(
+                        "SELECT id,display_name FROM cw_users WHERE username=? AND enabled=TRUE AND guest=FALSE AND admin=FALSE")) {
+                    s.setString(1,employee);
+                    try(ResultSet r=s.executeQuery()) {
+                        if(!r.next())throw new Failure(401,"工号不在启用的员工名单中，请联系管理员。");
+                        reply(ex,200,credentials(r.getString("id"),r.getString("display_name"),false,false));
+                    }
+                }
+                return;
             }
             if("/api/login".equals(path)&&"POST".equals(method)) {
                 limitLogin(ex);JsonNode body=body(ex);String name=body.path("username").asText().trim().toLowerCase(Locale.ROOT);
@@ -137,8 +151,20 @@ public final class UsageServer implements AutoCloseable {
             }
             if(path.startsWith("/api/admin/")) {
                 String administrator=authorize(ex,true,false);
-                if("/api/admin/plugins".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(),"application/json; charset=utf-8");return;}
+                if("/api/admin/plugins".equals(path)&&"GET".equals(method)){send(ex,200,plugins.catalog(true),"application/json; charset=utf-8");return;}
                 if("/api/admin/plugins/remove".equals(path)&&"POST".equals(method)){JsonNode b=body(ex);plugins.remove(b.path("id").asText(),b.path("version").asText(),b.path("platform").asText());reply(ex,200,map("ok",true));return;}
+                if("/api/admin/plugins/publish".equals(path)&&"POST".equals(method)){
+                    try{
+                        int length=Integer.parseInt(ex.getRequestHeaders().getFirst("X-CodeWise-Manifest-Length"));
+                        if(length<2||length>32000)throw new IOException("软件信息长度无效");
+                        DataInputStream input=new DataInputStream(ex.getRequestBody());
+                        byte[] fields=new byte[length];
+                        input.readFully(fields);
+                        plugins.publishSoftware(input,fields);
+                        reply(ex,200,map("ok",true));
+                    }catch(Exception error){throw new Failure(400,"软件发布失败："+error.getMessage());}
+                    return;
+                }
                 if("/api/admin/plugins/upload".equals(path)&&"POST".equals(method)){try{int length=Integer.parseInt(ex.getRequestHeaders().getFirst("X-CodeWise-Manifest-Length"));if(length<2||length>32000)throw new IOException("清单长度无效");byte[] manifest=new byte[length];new DataInputStream(ex.getRequestBody()).readFully(manifest);plugins.publish(ex.getRequestBody(),manifest);reply(ex,200,map("ok",true));}catch(Exception error){throw new Failure(400,"插件上传失败："+error.getMessage());}return;}
                 if("/api/admin/updates/current".equals(path)&&"GET".equals(method)){byte[] manifest=updates.latest();reply(ex,200,map("release",manifest==null?null:json.readTree(manifest)));return;}
                 if("/api/admin/updates/preflight".equals(path)&&"POST".equals(method)){
@@ -158,6 +184,25 @@ public final class UsageServer implements AutoCloseable {
                 if("/api/admin/password-reset-review".equals(path)&&"POST".equals(method)) {
                     JsonNode b=body(ex);if(!b.path("approve").isBoolean())throw new Failure(400,"请明确选择通过或拒绝");reviewPasswordReset(b.path("id").asText(),b.path("approve").asBoolean(),administrator);
                     reply(ex,200,map("ok",true));return;
+                }
+                if("/api/admin/employee-import".equals(path)&&"POST".equals(method)) {
+                    JsonNode members=body(ex).path("members");
+                    if(!members.isArray()||members.size()==0)throw new Failure(400,"请提供员工名单。");
+                    int added=0;
+                    try(Connection c=connection();PreparedStatement insert=c.prepareStatement(
+                            "INSERT INTO cw_users(id,username,display_name,password_hash,admin,enabled,guest) VALUES(?,?,?,NULL,FALSE,TRUE,FALSE)")){
+                        c.setAutoCommit(false);
+                        for(JsonNode member:members){
+                            String number=member.path("employeeNo").asText().trim().toLowerCase(Locale.ROOT);
+                            String name=member.path("name").asText().trim();
+                            if(!number.matches("[a-z0-9][a-z0-9_.-]{0,63}")||name.isEmpty()||name.length()>80)throw new Failure(400,"名单包含无效工号或姓名。");
+                            insert.setString(1,UUID.randomUUID().toString());
+                            insert.setString(2,number);insert.setString(3,name);
+                            try{added+=insert.executeUpdate();}catch(SQLException duplicate){if(!"23505".equals(duplicate.getSQLState()))throw duplicate;}
+                        }
+                        c.commit();
+                    }
+                    reply(ex,200,map("added",added,"skipped",members.size()-added));return;
                 }
                 if("/api/admin/users".equals(path)&&"POST".equals(method)) {
                     JsonNode b=body(ex);createUser(b.path("username").asText(),b.path("displayName").asText(),b.path("password").asText(),false);

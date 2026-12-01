@@ -295,11 +295,27 @@ public class ProjectStore {
         objectMapper.writerWithDefaultPrettyPrinter().writeValue(projectsFile, projects);
     }
 
+    public synchronized void moveProject(String projectId, String targetId) throws IOException {
+        List<ProjectRecord> projects = loadProjects();
+        ProjectRecord moving = null;
+        int target = -1;
+        for (int index = 0; index < projects.size(); index++) {
+            ProjectRecord project = projects.get(index);
+            if (projectId.equals(project.getId())) moving = project;
+            if (targetId.equals(project.getId())) target = index;
+        }
+        if (moving == null || target < 0 || projectId.equals(targetId)
+                || "个人工作".equals(moving.getName()) || "个人工作".equals(projects.get(target).getName())) return;
+        projects.remove(moving);
+        projects.add(target, moving);
+        saveProjects(projects);
+    }
+
     private void sortProjects(List<ProjectRecord> projects) {
         Collections.sort(projects, new Comparator<ProjectRecord>() {
             @Override
             public int compare(ProjectRecord left, ProjectRecord right) {
-                return Long.compare(right.getLastOpenedAt(), left.getLastOpenedAt());
+                return Boolean.compare("个人工作".equals(right.getName()), "个人工作".equals(left.getName()));
             }
         });
     }

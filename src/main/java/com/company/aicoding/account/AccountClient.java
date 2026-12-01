@@ -16,10 +16,10 @@ public final class AccountClient {
     private static final OkHttpClient HTTP=new OkHttpClient.Builder().connectTimeout(4,TimeUnit.SECONDS).readTimeout(8,TimeUnit.SECONDS).callTimeout(10,TimeUnit.SECONDS).build();
     private static final File PREFS=new File(new File(System.getProperty("user.home"),".ai-coding-client"),"account.properties");
     public static final class Session {
-        public final String server,userId,displayName,guestId,ingestToken,token;
+        public final String server,userId,employeeNumber,displayName,guestId,ingestToken,token;
         public final boolean guest;
-        Session(String server,String guestId,JsonNode result){this.server=server;this.guestId=guestId;userId=result.path("userId").asText();displayName=result.path("displayName").asText();ingestToken=result.path("ingestToken").asText();token=result.path("token").asText();guest=result.path("guest").asBoolean();}
-        Session(String server){this.server=server;guestId=UUID.randomUUID().toString();userId="g_"+guestId;displayName="游客";ingestToken="";token="";guest=true;}
+        Session(String server,String employeeNumber,JsonNode result){this.server=server;this.guestId="";this.employeeNumber=employeeNumber;userId=result.path("userId").asText();displayName=result.path("displayName").asText();ingestToken=result.path("ingestToken").asText();token=result.path("token").asText();guest=result.path("guest").asBoolean();}
+        Session(String server){this.server=server;guestId=UUID.randomUUID().toString();userId="g_"+guestId;employeeNumber="";displayName="游客";ingestToken="";token="";guest=true;}
     }
     public static String normalize(String value) throws IOException {
         String url=value.trim().replaceAll("/+$","");if(url.isEmpty())return "";
@@ -28,9 +28,13 @@ public final class AccountClient {
     }
     public static Session login(String server,String name,char[] password)throws IOException {
         Map<String,Object> body=new LinkedHashMap<>();body.put("username",name);body.put("password",new String(password));
-        return new Session(normalize(server),"",post(server,"/api/login","",body));
+        return new Session(normalize(server),name.trim(),post(server,"/api/login","",body));
     }
     public static Session guest(String server)throws IOException{return new Session(normalize(server));}
+    public static Session loginEmployee(String server,String employeeNumber)throws IOException {
+        String number=employeeNumber.trim().toLowerCase(Locale.ROOT);
+        return new Session(normalize(server),number,post(server,"/api/employee-login","",Collections.singletonMap("employeeNo",number)));
+    }
     public static JsonNode post(String server,String path,String token,Object body)throws IOException {
         if(server.isEmpty())throw new IOException("尚未配置统计后台地址，可先使用游客模式。");
         Request.Builder b=new Request.Builder().url(normalize(server)+path).post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"),JSON.writeValueAsBytes(body)));
@@ -48,7 +52,14 @@ public final class AccountClient {
     }
     public static Properties preferences(){Properties p=new Properties();try(InputStream in=new FileInputStream(PREFS)){p.load(in);}catch(IOException ignored){}return p;}
     public static void savePreferences(String server,String username)throws IOException {
+        savePreferences(server, username, false);
+    }
+    public static void saveEmployeePreferences(String server,String username)throws IOException {
+        savePreferences(server, username, true);
+    }
+    private static void savePreferences(String server,String username,boolean employee)throws IOException {
         Properties p=new Properties();p.setProperty("server",normalize(server));p.setProperty("username",username);
+        if(employee)p.setProperty("employeeLogin",username);
         Files.createDirectories(PREFS.getParentFile().toPath());try(OutputStream out=Files.newOutputStream(PREFS.toPath())){p.store(out,"No password or account session token is stored");}
     }
 }

@@ -229,6 +229,7 @@ public class MainFrame extends JFrame {
     private JTextPane databaseSqlPreviewArea;
     private JTextPane databaseResultPreviewArea;
     private DatabaseTablePreview databaseTablePreview;
+    private WorkspaceSplitPane databasePreviewPane;
     private JPanel databaseArtifactActionsPanel;
     private JTree databaseObjectTree;
     private DefaultTreeModel databaseObjectTreeModel;
@@ -256,6 +257,7 @@ public class MainFrame extends JFrame {
     private JButton attachmentButton;
     private JButton messageAttachmentButton;
     private JButton conversationListButton;
+    private JButton projectHomeButton;
     private JButton sendButton;
     private SwingWorker<?, ?> currentWorker;
     private javax.swing.Timer busyTimer;
@@ -354,13 +356,20 @@ public class MainFrame extends JFrame {
     }
     private void applyWorkspaceMode(){
         if(assistantSidebar!=null)assistantSidebar.setWorkspaceMode(workspaceMode);
-        showingProjectFiles=!"office".equals(workspaceMode);if(sidebarLayout!=null)sidebarLayout.show(sidebarCards,showingProjectFiles?"files":"history");
-        if(sidebarSwitchButton!=null)sidebarSwitchButton.setVisible(false);
+        showProjectSidebar(!"office".equals(workspaceMode));
         if(conversationListButton!=null)conversationListButton.setVisible(true);
+        if(projectHomeButton!=null)projectHomeButton.setEnabled(!"office".equals(workspaceMode));
         if(newCodingTaskButton!=null)newCodingTaskButton.setVisible(false);
         refreshModeButtons(cardPanel);
+        refreshComposerLayouts(conversationArea);
         if(!workspaceModeInitialized){previewDismissed=true;setOfficeVisible(false);}workspaceModeInitialized=true;
         com.company.aicoding.account.UsageTracker.setWorkspace("office".equals(workspaceMode)?"office":"workspace");
+    }
+
+    private void showProjectSidebar(boolean files) {
+        showingProjectFiles = files;
+        if (sidebarLayout != null) sidebarLayout.show(sidebarCards, files ? "files" : "history");
+        if (sidebarSwitchButton != null) sidebarSwitchButton.setText(files ? "返回对话" : "文件树");
     }
 
     private void refreshModeButtons(Container container) {
@@ -368,7 +377,8 @@ public class MainFrame extends JFrame {
         for (Component component : container.getComponents()) {
             if (component instanceof JButton) {
                 JButton button = (JButton)component;
-                if (Arrays.asList("智码模式", "办公模式", "数据库模式").contains(button.getText())) {
+                if (!Boolean.TRUE.equals(button.getClientProperty("welcomeModeButton"))
+                        && Arrays.asList("智码模式", "办公模式", "数据库模式").contains(button.getText())) {
                     this.styleHeaderButton(button);
                     button.setFont(button.getFont().deriveFont(selected.equals(button.getText()) ? 1 : 0));
                     button.setBackground(selected.equals(button.getText()) ? new Color(222, 231, 244) : PANEL_BACKGROUND);
@@ -389,7 +399,6 @@ public class MainFrame extends JFrame {
     }
 
     private void initUi() {
-        JButton sidebarToggle;
         this.setDefaultCloseOperation(3);
         this.installWindowIcon();
         this.installTerminalCleanup();
@@ -403,7 +412,8 @@ public class MainFrame extends JFrame {
         topPanel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_COLOR), BorderFactory.createEmptyBorder(10, 18, 10, 18)));
         JPanel buttonPanel = new JPanel(new FlowLayout(0, 6, 0));
         buttonPanel.setOpaque(false);
-        JButton projectHomeButton = new JButton("项目列表");
+        projectHomeButton = new JButton("项目列表");
+        projectHomeButton.setEnabled(!"office".equals(workspaceMode));
         projectHomeButton.addActionListener(new ActionListener(){
 
             @Override
@@ -493,6 +503,18 @@ public class MainFrame extends JFrame {
         this.styleHeaderButton(this.restoreButton);
         this.styleHeaderButton(this.conversationListButton);
         buttonPanel.add(this.conversationListButton);
+        sidebarSwitchButton = new JButton("文件树");
+        this.styleHeaderButton(sidebarSwitchButton);
+        sidebarSwitchButton.addActionListener(e -> {
+            if (showingProjectFiles) {
+                showProjectSidebar(false);
+            } else {
+                switchAssistantMode("coding");
+                MainFrame target = visibleWorkspace == null ? this : visibleWorkspace;
+                target.showProjectSidebar(true);
+            }
+        });
+        buttonPanel.add(sidebarSwitchButton);
         this.conversationListButton.setVisible(false);
         this.newCodingTaskButton = new JButton("新任务", new SidebarIcon(0));
         this.styleHeaderButton(this.newCodingTaskButton);
@@ -612,20 +634,11 @@ public class MainFrame extends JFrame {
         JPanel dockActions = new JPanel(new FlowLayout(0, 6, 0));
         JButton terminalToggle = new JButton("终端");
         JButton previewToggle = new JButton("文档预览");
-        this.sidebarSwitchButton = sidebarToggle = new JButton("项目文件");
-        sidebarToggle.setVisible(false);
-        sidebarToggle.setToolTipText("切换左侧项目/对话与文件树");
-        sidebarToggle.addActionListener(e -> {
-            this.showingProjectFiles = !this.showingProjectFiles;
-            this.sidebarLayout.show(this.sidebarCards, this.showingProjectFiles ? "files" : "history");
-            sidebarToggle.setText(this.showingProjectFiles ? "项目与对话" : "项目文件");
-            this.refreshAssistantSidebar();
-        });
-        dockActions.add(sidebarToggle);
         this.styleHeaderButton(terminalToggle);
         this.styleHeaderButton(previewToggle);
         dockActions.add(terminalToggle);
         dockActions.add(previewToggle);
+        int workspaceBottomHeight = dockActions.getPreferredSize().height + statusPanel.getPreferredSize().height;
         terminalSection.add((Component)dockActions, "North");
         terminalSection.add((Component)this.terminalDock, "Center");
         this.terminalDock.setVisible(false);
@@ -653,7 +666,7 @@ public class MainFrame extends JFrame {
         this.cardPanel.add((Component)this.accountPage, "login");
         this.cardPanel.add((Component)this.buildProjectHomePanel(), "projects");
         this.cardPanel.add((Component)workspacePanel, "workspace");
-        this.cardPanel.add((Component)this.buildDatabaseWorkspacePanel(), "database");
+        this.cardPanel.add((Component)this.buildDatabaseWorkspacePanel(workspaceBottomHeight), "database");
         this.add((Component)this.cardPanel, "Center");
         this.refreshProjectList();
         this.showProjectHome();
@@ -832,6 +845,11 @@ public class MainFrame extends JFrame {
         com.company.aicoding.account.UsageTracker.setWorkspace("workspace".equals(activeCard)&&"office".equals(workspaceMode)?"office":activeCard);
     }
 
+    public void resumeEmployeeLogin() {
+        showLoginPage();
+        accountPage.resume();
+    }
+
     private void showMainLanding(){cardLayout.show(cardPanel,"workspace");activeCard="workspace";applyWorkspaceMode();refreshAssistantSidebar();com.company.aicoding.account.UsageTracker.setWorkspace("workspace".equals(activeCard)&&"office".equals(workspaceMode)?"office":activeCard);}
     private void returnFromLogin() {
         if("projects".equals(loginReturnCard)||loginReturnCard==null){showMainLanding();return;}
@@ -859,11 +877,12 @@ public class MainFrame extends JFrame {
     private void showDatabaseWorkspace() {
         MainFrame source=visibleWorkspace==null?this:visibleWorkspace;
         if(!"database".equals(source.activeCard))databaseReturnWorkspace=source;
-        if(databaseWorkspace!=null&&databaseWorkspace!=this){if(source.officePreview!=null&&!source.officePreview.confirmDiscard())return;source.saveConversationState();visibleWorkspace=databaseWorkspace;applicationHost.setContentPane(databaseWorkspace.workspaceContent);applicationHost.revalidate();applicationHost.repaint();databaseWorkspace.showDatabaseWorkspace();return;}
+        if(databaseWorkspace!=null&&databaseWorkspace!=this){if(source.officePreview!=null&&!source.officePreview.confirmDiscard())return;source.saveConversationState();if(source!=databaseWorkspace)databaseWorkspace.resetDatabasePreview();visibleWorkspace=databaseWorkspace;applicationHost.setContentPane(databaseWorkspace.workspaceContent);applicationHost.revalidate();applicationHost.repaint();databaseWorkspace.showDatabaseWorkspace();return;}
         databaseWorkspace=this;
         com.company.aicoding.account.UsageTracker.record("mode_database");
         if (!"database".equals(activeCard)) {
             databaseReturnCard = activeCard;
+            resetDatabasePreview();
         }
         cardLayout.show(cardPanel, "database");
         activeCard = "database";
@@ -1218,6 +1237,7 @@ public class MainFrame extends JFrame {
         sendButtonWrapper.setOpaque(false);
         sendButtonWrapper.add(this.messageAttachmentButton);
         sendButtonWrapper.add(this.sendButton);
+        addModelLabel(sendButtonWrapper);
         inputPanel.add((Component)this.composerHeading(this.codingAttachments), "North");
         JScrollPane requirementScrollPane = new JScrollPane(this.requirementArea);
         requirementScrollPane.setTransferHandler(this.codingAttachments.handler(null));
@@ -1318,7 +1338,7 @@ public class MainFrame extends JFrame {
         return rightPanel;
     }
 
-    private JPanel buildDatabaseWorkspacePanel() {
+    private JPanel buildDatabaseWorkspacePanel(int workspaceBottomHeight) {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBackground(APP_BACKGROUND);
         panel.setBorder(BorderFactory.createEmptyBorder());
@@ -1467,6 +1487,7 @@ public class MainFrame extends JFrame {
         addDatabaseAttachment.addActionListener(e -> this.databaseAttachments.chooseFiles());
         databaseSendWrapper.add(addDatabaseAttachment);
         databaseSendWrapper.add(this.databaseSendButton);
+        addModelLabel(databaseSendWrapper);
         inputPanel.add((Component)this.composerFooter(databaseSendWrapper, true), "South");
         JPanel conversationAndInput = new JPanel(new BorderLayout(0, 8));
         conversationAndInput.setOpaque(false);
@@ -1474,6 +1495,8 @@ public class MainFrame extends JFrame {
         conversationAndInput.add((Component)this.resizableComposer(resultSplit, inputPanel, true), "Center");
         WorkspaceSplitPane rightVertical = new WorkspaceSplitPane(databasePreviewSplit, conversationAndInput);
         this.styleSplitPane(rightVertical);
+        databasePreviewPane = rightVertical;
+        setDatabasePreviewVisible(false);
         JPanel databaseObjectPanel = this.buildDatabaseObjectPanel();
         JSplitPane mainSplit = new JSplitPane(1, databaseObjectPanel, rightVertical);
         mainSplit.setDividerLocation(UIScale.scale(320));
@@ -1498,7 +1521,19 @@ public class MainFrame extends JFrame {
         safetyHint.setForeground(MUTED_TEXT_COLOR);
         footer.add((Component)safetyHint, "West");
         footer.add((Component)this.databaseConnectionLabel, "East");
-        panel.add((Component)footer, "South");
+        JPanel bottom = new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                if (databaseConversationMessages.isEmpty() && !databasePreviewPane.getTopComponent().isVisible()) {
+                    size.height = Math.max(size.height, workspaceBottomHeight);
+                }
+                return size;
+            }
+        };
+        bottom.setOpaque(false);
+        bottom.add(footer, BorderLayout.SOUTH);
+        panel.add(bottom, BorderLayout.SOUTH);
         this.initializeDatabaseConversations();
         this.refreshModeButtons(this.cardPanel);
         this.updateDatabaseConnectionLabel();
@@ -1642,7 +1677,27 @@ public class MainFrame extends JFrame {
         if (!"table".equals(item.kind) || databaseObjectCatalog == null) {
             return;
         }
+        setDatabasePreviewVisible(true);
         databaseTablePreview.load(config, databaseObjectCatalog, item.name);
+    }
+
+    private void resetDatabasePreview() {
+        databaseObjectTree.clearSelection();
+        setDatabasePreviewVisible(false);
+    }
+
+    private void setDatabasePreviewVisible(boolean visible) {
+        Component preview = databasePreviewPane.getTopComponent();
+        if (preview.isVisible() == visible) {
+            return;
+        }
+        preview.setVisible(visible);
+        databasePreviewPane.setDividerSize(visible ? UIScale.scale(6) : 0);
+        if (visible) {
+            databasePreviewPane.setDividerLocation(0.36d);
+        }
+        databasePreviewPane.revalidate();
+        databasePreviewPane.repaint();
     }
 
     private void updateDatabasePreviewAreas() {
@@ -1668,6 +1723,7 @@ public class MainFrame extends JFrame {
             databaseResultPreviewArea.setText(value.length() == 0 ? "本轮没有数据结果。" : value.toString());
             databaseResultPreviewArea.setCaretPosition(0);
             if (databaseTablePreview != null) databaseTablePreview.showResults();
+            if (value.length() > 0) setDatabasePreviewVisible(true);
         }
         if (databaseArtifactButton != null) {
             databaseArtifactButton.setEnabled(!databaseArtifacts.isEmpty());
@@ -2639,6 +2695,24 @@ public class MainFrame extends JFrame {
         }
         menu.add(buildOpenWithMenu(node));
         menu.add(openLocationItem);
+        if (node != null && node.getFile().isFile() && OfficePreviewPanel.supports(node.getFile())) {
+            File document = node.getFile();
+            JMenuItem previewDocument = new JMenuItem("在智码中预览");
+            previewDocument.addActionListener(e -> openOfficePreview(document, true));
+            menu.add(previewDocument);
+            JMenuItem openDocument = new JMenuItem("用系统默认应用打开");
+            openDocument.addActionListener(e -> {
+                try {
+                    Desktop.getDesktop().open(document);
+                } catch (Exception ex) {
+                    showError("打开文档失败", ex);
+                }
+            });
+            menu.add(openDocument);
+            JMenuItem chooseDocumentApp = new JMenuItem("选择本机 Office / WPS…");
+            chooseDocumentApp.addActionListener(e -> showSystemOpenWithPicker(document));
+            menu.add(chooseDocumentApp);
+        }
         menu.addSeparator();
         menu.add(newFolderItem);
         menu.add(newFileItem);
@@ -3034,12 +3108,19 @@ public class MainFrame extends JFrame {
             return;
         }
         try {
-            config = dialog.getConfig();
-            config.save();
+            AppConfig previous = config;
+            AppConfig selected = dialog.getConfig();
+            selected.save();
+            config = selected;
             updateDatabaseConnectionLabel();
             syncThinkingCheckboxes();
             refreshDatabaseObjectTree("");
             setStatus("数据库连接设置已保存");
+            try {
+                com.company.aicoding.config.DatabaseConnectionHistory.remember(selected, previous);
+            } catch (Exception historyError) {
+                setStatus("连接设置已保存，历史记录保存失败");
+            }
             auditLogger.log("database_settings_saved", "enabled=" + config.isDatabaseEnabled()
                     + " url=" + config.getDatabaseJdbcUrl());
         } catch (Exception ex) {
@@ -3894,10 +3975,9 @@ public class MainFrame extends JFrame {
         String message = "将要执行“" + operation.getType().getDisplayName() + "”操作。\n\n"
                 + affectedText + "\n\nSQL：\n" + operation.getSql()
                 + "\n\n请核对以上内容。确认后才会连接数据库执行。";
-        int choice = JOptionPane.showConfirmDialog(applicationHost, message,
-                "确认数据库" + operation.getType().getDisplayName() + "操作",
-                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (choice != JOptionPane.YES_OPTION) {
+        boolean confirmed = OperationConfirmDialog.show(applicationHost,
+                "确认数据库" + operation.getType().getDisplayName() + "操作", message, JOptionPane.WARNING_MESSAGE);
+        if (!confirmed) {
             resultMessage.setContent("已取消数据库" + operation.getType().getDisplayName() + "操作，未修改任何数据。");
             steps.add("用户取消了数据库" + operation.getType().getDisplayName() + "操作");
             trace.add(new AgentTraceStep(0, "databaseWriteCancelled", operation.getType().name(), "用户未确认"));
@@ -3913,10 +3993,9 @@ public class MainFrame extends JFrame {
         }
         if (operation.requiresTypedConfirmation()) {
             String confirmationText = operation.getTypedConfirmationText();
-            String typed = JOptionPane.showInputDialog(applicationHost,
+            String typed = OperationConfirmDialog.requestText(applicationHost, "危险操作二次确认",
                     operation.getType().getDisplayName() + "操作可能不可恢复。请再次核对 SQL 后，输入“"
-                            + confirmationText + "”继续：\n\n" + operation.getSql(),
-                    "危险操作二次确认", JOptionPane.WARNING_MESSAGE);
+                            + confirmationText + "”继续：\n\n" + operation.getSql());
             if (!confirmationText.equals(typed == null ? "" : typed.trim())) {
                 resultMessage.setContent("已取消" + operation.getType().getDisplayName()
                         + "操作，未修改数据库。必须手动输入“" + confirmationText + "”才会执行。");
@@ -4952,10 +5031,10 @@ public class MainFrame extends JFrame {
             if(action.getPaths().size()==1&&officePreview!=null&&officePreview.isNativeEditing(com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0))))return "未执行：用户正在Office原生窗口编辑此文件，请先保存并结束原生编辑会话，避免模型与用户覆盖彼此的修改。";
             if(com.company.aicoding.office.OfficeCreationTools.requiresApproval(action)&&!confirmAgentOperation("办公文件操作",name+"\n"+action.getPaths()+"\n"+safeText(action.getQuery())))return "未执行：用户拒绝办公文件操作。";
             String result=agentToolRegistry.execute(projectRoot,action);
-            if(action.getPaths().size()==1&&(name.equals("officeWrite")||name.equals("officePreview")||name.equals("officeCreateFromTemplate")||name.equals("officeCom"))){File file=com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0));if(!name.equals("officePreview"))RecentDocuments.record(file,"生成/修改");SwingUtilities.invokeLater(()->openOfficePreview(file,name.equals("officePreview")));}
+            if(action.getPaths().size()==1&&(name.equals("officeWrite")||name.equals("officePreview")||name.equals("officeCreateFromTemplate")||name.equals("officeCom"))){File file=com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0));RecentDocuments.record(file,name.equals("officePreview")?"预览":"生成/修改");}
             if((name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||name.equals("officeCom"))&&action.getPaths().size()==1){final String outputPath=action.getPaths().get(0);final File outputRoot=projectRoot;SwingUtilities.invokeLater(()->{if(projectRoot!=outputRoot)return;for(int n=conversationMessages.size()-1;n>=0;n--){ConversationMessage msg=conversationMessages.get(n);if(!"user".equals(msg.getRole())){List<String> outputs=new ArrayList<>(msg.getChangedPaths());if(!outputs.contains(outputPath)){outputs.add(outputPath);msg.setChangedPaths(outputs);saveConversationState();updateConversationArea();}break;}}});}
             if(name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||name.equals("officeAssets")){final File root=projectRoot;new SwingWorker<FileNode,Void>(){protected FileNode doInBackground()throws Exception{return projectScanner.scan(root);}protected void done(){if(projectRoot!=root)return;try{setTreeRoot(get());}catch(Exception ignored){}}}.execute();}
-            if(name.equals("officeRender")&&result.startsWith("PDF预览已生成：")){File pdf=new File(projectRoot,result.substring("PDF预览已生成：".length()));SwingUtilities.invokeLater(()->openOfficePreview(pdf,true));}
+            if(name.equals("officeRender")&&result.startsWith("PDF预览已生成：")){File pdf=new File(projectRoot,result.substring("PDF预览已生成：".length()));RecentDocuments.record(pdf,"生成/修改");}
             return result;
         }
         if("startInteractiveCommand".equals(name))return startInteractiveCommand(action);
@@ -5618,6 +5697,14 @@ public class MainFrame extends JFrame {
         }
     }
 
+    private void addModelLabel(JPanel buttons) {
+        JLabel model = new JLabel("千问 3.8", javax.swing.SwingConstants.RIGHT);
+        model.setForeground(MUTED_TEXT_COLOR);
+        model.setFont(model.getFont().deriveFont(UIScale.scale(10f)));
+        model.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 0));
+        buttons.add(model);
+    }
+
     private void openOfficePreview(File file,boolean explicit){
         if(officePreview==null)return;
         officePreview.setProjectRoot(projectRoot);
@@ -5625,7 +5712,16 @@ public class MainFrame extends JFrame {
         if(explicit||!previewDismissed){previewDismissed=false;setOfficeVisible(true);}
     }
     private void showCodeWorkspace(){if(workspaceVerticalSplitPane!=null&&!workspaceVerticalSplitPane.getTopComponent().isVisible()){workspaceVerticalSplitPane.getTopComponent().setVisible(true);workspaceVerticalSplitPane.setDividerSize(6);workspaceVerticalSplitPane.setDividerLocation(.32);workspaceVerticalSplitPane.revalidate();}}
-    private JComponent resizableComposer(java.awt.Component timeline,JPanel input,boolean database){ComposerWorkspace workspace=new ComposerWorkspace(timeline,input,database?databaseRequirementArea:requirementArea,()->!database&&conversationMessages.isEmpty());return workspace;}
+    private JComponent resizableComposer(java.awt.Component timeline,JPanel input,boolean database){
+        ComposerWorkspace workspace=new ComposerWorkspace(timeline,input,
+                database?databaseRequirementArea:requirementArea,
+                ()->database?databaseConversationMessages.isEmpty():conversationMessages.isEmpty());
+        workspace.setWelcomeActions(()->database?"database":workspaceMode,mode->{
+            if("database".equals(mode))showDatabaseWorkspace();
+            else switchAssistantMode(mode);
+        });
+        return workspace;
+    }
     private void refreshComposerLayouts(Component component){for(Component parent=component;parent!=null;parent=parent.getParent())if(parent instanceof ComposerWorkspace){((ComposerWorkspace)parent).refresh();break;}}
 
     private void setOfficeVisible(boolean visible){

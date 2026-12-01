@@ -300,7 +300,7 @@ public final class AgentRuntime {
                 observations.append('\n').append(repeat).append("。若已读取充分，请直接回答；需要回查或读取后文时，请明确调整查询或行范围。");
                 client.recordAgentToolResult(session, action, repeat);
                 addStep(steps, trace, turn, "skipRepeatedAction", repeat);
-                if(++repeated>=3)return new Result("连续三次重复读取且没有新进展，已停止空转。请缩小目标或补充线索。\n"+
+                if(++repeated>=2)return new Result("连续两次重复调用且没有新进展，已停止空转。请缩小目标或补充线索。\n"+
                         client.summarizeAgentObservationsStream(requirement,conversationContext,observations.toString(),null),null,steps,trace);
                 continue;
             }

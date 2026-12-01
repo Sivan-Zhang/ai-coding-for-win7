@@ -704,7 +704,7 @@ public class OpenAiCompatibleClient {
                 objectSchemaRequired(new String[]{"paths"},arrayProperty("paths","一个docx/xlsx/pptx项目相对路径"),property("query","string","officeWrite的JSON操作批次；officeRead可outline或find:关键词"),property("startLine","integer","起始对象编号，从0起"),property("endLine","integer","结束对象编号"))));
         for(String name:com.company.aicoding.office.OfficeCreationTools.NAMES)tools.add(nativeTool(name,com.company.aicoding.office.OfficeCreationTools.description(name),objectSchema(arrayProperty("paths","项目相对路径，可选，创建/编辑/审核时指定一个文件"),property("query","string","JSON操作参数，见工具说明"),property("startLine","integer","起始页或对象，从0起"),property("endLine","integer","结束页或对象，从0起"))));
         tools.add(nativeTool("enableTools","按需加载额外工具；query 为 files、terminal、web 或 office",objectSchemaRequired(new String[]{"query"},property("query","string","files / terminal / web / office"))));
-        tools.add(nativeTool("pluginList","查询内网应用市场的兼容插件和环境，不访问互联网",objectSchema()));
+        tools.add(nativeTool("pluginList","查询内网软件市场的兼容插件和环境，不访问互联网",objectSchema()));
         tools.add(nativeTool("pluginInstall","按能力名补齐签名环境；需用户开启自动补齐，后台允许自动安装",objectSchemaRequired(new String[]{"query"},property("query","string","能力名，例如webview2或python"))));
         tools.add(nativeTool("environmentInfo","探测可用开发环境，不安装软件",objectSchema()));
         tools.add(nativeTool("listReferences","分页查询用户勾选的参考范围；勾选不代表正文已读取",objectSchema(property("query","string","可选路径关键词"),property("startLine","integer","从1起的候选序号，每页40项"))));
@@ -979,7 +979,8 @@ public class OpenAiCompatibleClient {
                 + "prepareWrite（准备 INSERT/UPDATE/DELETE/DDL，query 填单条 SQL；客户端只预览并要求人工确认）；"
                 + "createArtifact（生成报告或 SQL 文件，paths 只填一个文件名，message 填文件内容）；"
                 + "exportResult（把最近一次只读查询完整原样导出为 CSV，paths 只填一个文件名；客户端会重新流式读取数据库，完整数据不会发送给模型）；"
-                + "finish（已有足够依据时在 message 中直接回答用户）。"
+                + "finish（已有足够依据或任务目标已达成时在 message 中直接回答用户）。"
+                + "轮次上限仅为长任务备用。简单问答无需工具时立即结束；工具成功且任务已满足后，直接结束。"
                 + "涉及数据库事实的问题，在 finish 前至少调用一个数据库观察工具。"
                 + "当前用户目标优先于任何旧对话中的导出、表名或文件名；不要把旧任务当成当前任务。"
                 + "若上下文提供 FOCUS_TABLE，且用户说“这张表/这些数据/保存/导出”，它指向该表。"
@@ -1168,7 +1169,7 @@ public class OpenAiCompatibleClient {
             requestBuilder.addHeader("Authorization", "Bearer " + config.getApiKey());
         }
 
-        Response response = executeBudgetedRequest(originalRequest, requestJson, requestBuilder.build());
+        Response response = executeBudgetedRequest(originalRequest, requestJson, withGatewayIdentity(requestBuilder.build()));
         String body;
         try {
             String type = response.header("Content-Type", "");
@@ -1188,6 +1189,19 @@ public class OpenAiCompatibleClient {
         if (responsePreviewListener != null) preview(extractContentNode(objectMapper.readTree(body)
                 .path("choices").path(0).path("message").path("content")), true);
         return body;
+    }
+
+    private Request withGatewayIdentity(Request request) throws IOException {
+        if (!request.url().encodedPath().endsWith("/gateway/chat/v1/chat/completions")) return request;
+        com.company.aicoding.account.AccountClient.Session account = com.company.aicoding.account.UsageTracker.session();
+        if (account == null || account.guest || account.employeeNumber.isEmpty()) {
+            throw new IOException("请先使用工号登录东安智码，再调用内网模型网关。");
+        }
+        return request.newBuilder()
+                .header("X-AI-App-Id", "jm-system")
+                .header("X-AI-Agent-Id", "ZM-Agent")
+                .header("X-AI-User-Account", account.employeeNumber)
+                .build();
     }
 
     private Response executeModelRequest(Request request) throws IOException {
@@ -1233,7 +1247,7 @@ public class OpenAiCompatibleClient {
             requestBuilder.addHeader("Authorization", "Bearer " + config.getApiKey());
         }
 
-        Response response = executeBudgetedRequest(originalRequest, requestJson, requestBuilder.build());
+        Response response = executeBudgetedRequest(originalRequest, requestJson, withGatewayIdentity(requestBuilder.build()));
         StringBuilder answer = new StringBuilder();
         preview("", true);
         try {

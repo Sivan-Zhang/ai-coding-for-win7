@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.util.Properties;
 
 public class AppConfig {
+    public static final String DEFAULT_MODEL_GATEWAY = "http://20.14.3.210:8089/gateway/chat/v1";
     private boolean autoApproveAgentActions;
     public boolean isAutoApproveAgentActions(){return autoApproveAgentActions;}
     public AppConfig withAutoApproveAgentActions(boolean value){AppConfig copy=withThinking(isThinkingEnabled(),thinkingParameterFormat,thinkingCustomTemplate);copy.autoApproveAgentActions=value;return copy;}
@@ -32,8 +33,9 @@ public class AppConfig {
     private final boolean disableQwenThinking;
     private String thinkingParameterFormat = "qwen";
     private String thinkingCustomTemplate = com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE;
-    private int contextWindowTokens = 32768;
-    private int modelWindowTokens = 32768;
+    private static final int DEFAULT_CONTEXT_TOKENS = 409600;
+    private int contextWindowTokens = DEFAULT_CONTEXT_TOKENS;
+    private int modelWindowTokens = DEFAULT_CONTEXT_TOKENS;
     private boolean autoDetectModelWindow = true;
     private final long maxFileBytes;
     private final long maxTotalBytes;
@@ -213,10 +215,22 @@ public class AppConfig {
             }
         }
 
+        return fromProperties(properties);
+    }
+
+    static AppConfig fromProperties(Properties properties) {
         String databaseDriverClass = properties.getProperty("db.driverClass", "");
         String databaseJdbcUrl = properties.getProperty("db.jdbcUrl", "");
         String databaseUsername = properties.getProperty("db.username", "");
         String databasePassword = properties.getProperty("db.password", "");
+        if (properties.containsKey("db.passwordProtected")) {
+            try {
+                databasePassword = com.company.aicoding.account.RememberedCredential.unprotectText(
+                        properties.getProperty("db.passwordProtected"));
+            } catch (java.io.IOException | IllegalArgumentException ex) {
+                databasePassword = "";
+            }
+        }
         String databaseSchema = properties.getProperty("db.schema", "");
         // Migrate the legacy bundled leave-db demo. It was created with a different account in
         // some early builds, which made the later "readonly_user" preset permanently fail.
@@ -229,14 +243,14 @@ public class AppConfig {
         }
 
         AppConfig loaded = new AppConfig(
-                migrateInternalUrl(properties.getProperty("api.baseUrl", "http://20.14.3.131:12000/v1")),
+                migrateInternalUrl(properties.getProperty("api.baseUrl", DEFAULT_MODEL_GATEWAY)),
                 properties.getProperty("api.key", ""),
                 properties.getProperty("api.model", "Qwen3.8-27B"),
-                parseInt(properties.getProperty("api.timeoutSeconds"), 120),
+                parseInt(properties.getProperty("api.timeoutSeconds"), 60),
                 parseDouble(properties.getProperty("api.temperature"), 0.2d),
                 parseInt(properties.getProperty("api.maxTokens"), DEFAULT_MAX_TOKENS),
                 !parseBoolean(properties.getProperty("api.thinkingEnabled"),
-                        !parseBoolean(properties.getProperty("api.disableQwenThinking"), false)),
+                        !parseBoolean(properties.getProperty("api.disableQwenThinking"), true)),
                 parseLong(properties.getProperty("limits.maxFileBytes"), 200000L),
                 parseLong(properties.getProperty("limits.maxTotalBytes"), 800000L),
                 parseBoolean(properties.getProperty("db.enabled"), true),
@@ -259,8 +273,8 @@ public class AppConfig {
         loaded.thinkingParameterFormat = properties.getProperty("api.thinkingParameterFormat", "qwen");
         loaded.thinkingCustomTemplate = properties.getProperty("api.thinkingCustomTemplate",
                 com.company.aicoding.ai.ThinkingOptions.DEFAULT_TEMPLATE);
-        loaded.contextWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("limits.contextWindowTokens"), 32768));
-        loaded.modelWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("api.modelWindowTokens"), 32768));
+        loaded.contextWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("limits.contextWindowTokens"), DEFAULT_CONTEXT_TOKENS));
+        loaded.modelWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("api.modelWindowTokens"), DEFAULT_CONTEXT_TOKENS));
         loaded.autoDetectModelWindow = parseBoolean(properties.getProperty("api.autoDetectModelWindow"), true);
         loaded.databaseRole = normalizeDatabaseRole(properties.getProperty("db.role", "NORMAL"));
         loaded.autoApproveAgentActions = parseBoolean(properties.getProperty("agent.autoApproveActions"),false);
@@ -276,6 +290,23 @@ public class AppConfig {
 
     private static int normalizeUiScalePercent(int value) {
         return value == 100 || value == 125 || value == 150 || value == 175 ? value : 0;
+    }
+
+    void writeDatabaseProperties(Properties properties) throws java.io.IOException {
+        properties.setProperty("db.enabled", String.valueOf(databaseEnabled));
+        properties.setProperty("db.type", databaseType);
+        properties.setProperty("db.driverClass", databaseDriverClass);
+        properties.setProperty("db.driverJar", databaseDriverJar);
+        properties.setProperty("db.jdbcUrl", databaseJdbcUrl);
+        properties.setProperty("db.username", databaseUsername);
+        if (!databasePassword.isEmpty()) {
+            properties.setProperty("db.passwordProtected",
+                    com.company.aicoding.account.RememberedCredential.protectText(databasePassword));
+        }
+        properties.setProperty("db.role", databaseRole);
+        properties.setProperty("db.schema", databaseSchema);
+        properties.setProperty("db.maxRows", String.valueOf(databaseMaxRows));
+        properties.setProperty("db.queryTimeoutSeconds", String.valueOf(databaseQueryTimeoutSeconds));
     }
 
     public void save() throws java.io.IOException {
@@ -300,17 +331,7 @@ public class AppConfig {
         properties.setProperty("api.autoDetectModelWindow", String.valueOf(autoDetectModelWindow));
         properties.setProperty("limits.maxFileBytes", String.valueOf(maxFileBytes));
         properties.setProperty("limits.maxTotalBytes", String.valueOf(maxTotalBytes));
-        properties.setProperty("db.enabled", String.valueOf(databaseEnabled));
-        properties.setProperty("db.type", databaseType);
-        properties.setProperty("db.driverClass", databaseDriverClass);
-        properties.setProperty("db.driverJar", databaseDriverJar);
-        properties.setProperty("db.jdbcUrl", databaseJdbcUrl);
-        properties.setProperty("db.username", databaseUsername);
-        properties.setProperty("db.password", databasePassword);
-        properties.setProperty("db.role", databaseRole);
-        properties.setProperty("db.schema", databaseSchema);
-        properties.setProperty("db.maxRows", String.valueOf(databaseMaxRows));
-        properties.setProperty("db.queryTimeoutSeconds", String.valueOf(databaseQueryTimeoutSeconds));
+        writeDatabaseProperties(properties);
         properties.setProperty("agent.maxTurns", String.valueOf(agentMaxTurns));
         properties.setProperty("limits.maxContextChars", String.valueOf(maxContextChars));
         properties.setProperty("coding.conventionDocumentPath", codingConventionDocumentPath);
@@ -522,7 +543,7 @@ public class AppConfig {
     }
     public int getModelWindowTokens() { return modelWindowTokens; }
     public boolean isAutoDetectModelWindow() { return autoDetectModelWindow; }
-    private static int normalizeContextTokens(int value) { return value >= 1024 && value <= 4000000 ? value : 32768; }
+    private static int normalizeContextTokens(int value) { return value >= 1024 && value <= 4000000 ? value : DEFAULT_CONTEXT_TOKENS; }
     public AppConfig withContextBudget(int totalTokens, int modelTokens, boolean autoDetect) {
         if (totalTokens < 1024 || totalTokens > 4000000 || modelTokens < 1024 || modelTokens > 4000000)
             throw new IllegalArgumentException("上下文 Token 必须在 1024 到 4000000 之间。");

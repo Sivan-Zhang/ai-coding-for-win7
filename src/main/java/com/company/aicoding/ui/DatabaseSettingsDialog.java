@@ -1,6 +1,7 @@
 package com.company.aicoding.ui;
 
 import com.company.aicoding.config.AppConfig;
+import com.company.aicoding.config.DatabaseConnectionHistory;
 import com.company.aicoding.database.DatabaseConnectionProfile;
 import com.company.aicoding.database.DatabaseQueryService;
 import com.company.aicoding.database.DemoDatabaseInitializer;
@@ -98,7 +99,50 @@ public class DatabaseSettingsDialog extends JDialog {
         form.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+        JComboBox<Object> history = new JComboBox<>();
+        String placeholder = "选择已保存的连接";
+        history.addItem(placeholder);
+        history.setPrototypeDisplayValue(placeholder);
+        try {
+            for (DatabaseConnectionHistory.Entry entry : DatabaseConnectionHistory.load()) history.addItem(entry);
+        } catch (Exception ex) {
+            history.setToolTipText("无法读取连接历史");
+        }
+        JButton deleteHistory = new JButton("删除历史");
+        deleteHistory.setEnabled(false);
+        history.addActionListener(event -> {
+            Object item = history.getSelectedItem();
+            deleteHistory.setEnabled(item instanceof DatabaseConnectionHistory.Entry);
+            if (!(item instanceof DatabaseConnectionHistory.Entry)) return;
+            try {
+                loadValues(((DatabaseConnectionHistory.Entry) item).configuration());
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "无法读取此连接的保存密码。可以删除该记录，或重新输入连接信息。",
+                        "历史连接", JOptionPane.WARNING_MESSAGE);
+            }
+        });
         int row = 0;
+        deleteHistory.addActionListener(event -> {
+            Object item = history.getSelectedItem();
+            if (!(item instanceof DatabaseConnectionHistory.Entry)) return;
+            if (JOptionPane.showConfirmDialog(this, "删除这条历史连接及其历史中保存的密码？",
+                    "删除历史连接", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
+            try {
+                java.util.List<DatabaseConnectionHistory.Entry> remaining =
+                        DatabaseConnectionHistory.remove((DatabaseConnectionHistory.Entry) item);
+                history.setSelectedIndex(0);
+                while (history.getItemCount() > 1) history.removeItemAt(1);
+                for (DatabaseConnectionHistory.Entry entry : remaining) history.addItem(entry);
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "无法删除历史连接", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        JPanel historyPanel = new JPanel(new BorderLayout(6, 0));
+        historyPanel.setOpaque(false);
+        historyPanel.add(history, BorderLayout.CENTER);
+        historyPanel.add(deleteHistory, BorderLayout.EAST);
+        addRow(form, row++, "历史连接", historyPanel);
         addRow(form, row++, "数据库类型", databaseTypeBox);
         addRow(form, row++, "主机 / IP", hostField);
         addRow(form, row++, "端口", portField);

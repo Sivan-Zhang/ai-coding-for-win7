@@ -35,7 +35,12 @@ public final class OfficePreviewPanel extends JPanel {
     private TextPreviewPane textPreview;
     private InlineOfficeEditor.Slide slideEditor;
     private volatile NativeOfficeHost nativeHost;
+    private final JPanel onlineNotice = new JPanel(new BorderLayout(6, 0));
+    private final JLabel onlineFailureText = new JLabel();
+    private final JButton openMarket = button("打开软件市场");
+    private String lastOnlineFailure = "";
     private OnlineOfficeHost onlineHost;
+    private final JButton cancelOfficeOpening = button("取消打开");
     private final java.util.List<JTable> editors=new ArrayList<>();
     private Consumer<File> openRequest=this::open;
     private SwingWorker<?,?> loadWorker,renderWorker;
@@ -43,15 +48,44 @@ public final class OfficePreviewPanel extends JPanel {
         super(new BorderLayout(0,8));setMinimumSize(new Dimension(270,150));setBackground(new Color(247, 248, 250));setBorder(BorderFactory.createCompoundBorder(new WorkspaceBorder(),BorderFactory.createEmptyBorder(10,10,8,10)));
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("control S"),"saveDocument");getActionMap().put("saveDocument",new AbstractAction(){public void actionPerformed(java.awt.event.ActionEvent e){saveEdits();}});
         badge.setOpaque(true);badge.setBackground(new Color(230, 237, 247));badge.setForeground(new Color(71, 96, 135));badge.setBorder(BorderFactory.createEmptyBorder(3,7,3,7));title.setFont(title.getFont().deriveFont(Font.BOLD));
-        JPanel heading=new JPanel(new BorderLayout(8,0));heading.setOpaque(false);JPanel label=new JPanel(new BorderLayout(6,0));label.setOpaque(false);label.add(badge,BorderLayout.WEST);label.add(title);heading.add(label);JButton hide=button("收起");hide.addActionListener(e->{if(confirmDiscard())close.run();});heading.add(hide,BorderLayout.EAST);
+        JPanel heading=new JPanel(new BorderLayout(8,0));heading.setOpaque(false);JPanel label=new JPanel(new BorderLayout(6,0));label.setOpaque(false);label.add(badge,BorderLayout.WEST);label.add(title);heading.add(label);JButton hide=button("收起");hide.addActionListener(e->{if(confirmDiscard())close.run();});JPanel headingActions=new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        headingActions.setOpaque(false);
+        cancelOfficeOpening.setVisible(false);
+        cancelOfficeOpening.addActionListener(e->{
+            if(!cancelPendingOffice())return;
+            edit.setSelected(false);
+            openUnchecked(file,true);
+        });
+        headingActions.add(cancelOfficeOpening);
+        headingActions.add(hide);
+        heading.add(headingActions,BorderLayout.EAST);
         JPanel tools=new JPanel(new PreviewToolbarLayout());tools.setOpaque(false);JButton choose=button("打开文件"),refresh=button("刷新"),external=button("外部打开"),nativeEdit=button("原生编辑"),mode=button("打开方式"),more=button("更多");
         nativeEdit.addActionListener(e->openNativeOffice());
-        mode.addActionListener(e->{JPopupMenu menu=new JPopupMenu();JMenuItem nativeItem=new JMenuItem("Office / WPS 原生编辑"),view=new JMenuItem("内置预览"),editing=new JMenuItem("内置编辑");nativeItem.addActionListener(a->openNativeOffice());view.addActionListener(a->{if(file!=null&&confirmDiscard()){edit.setSelected(false);openUnchecked(file,true);}});editing.addActionListener(a->{if(file!=null&&confirmDiscard()){try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);}catch(IOException ex){message("无法创建编辑副本",ex.getMessage());return;}edit.setSelected(true);openUnchecked(file,true);}});JMenuItem onlineItem=new JMenuItem("在线文档编辑");onlineItem.setEnabled(file!=null&&extension(file).matches("docx|xlsx|pptx")&&OnlineOffice.enabled());onlineItem.addActionListener(a->openOnlineOffice());menu.add(onlineItem);menu.add(nativeItem);JMenuItem wpsItem=new JMenuItem("WPS 原生编辑（试验性）");wpsItem.addActionListener(a->openNativeOffice("wps"));menu.add(wpsItem);JMenuItem legacy=new JMenuItem("Office 2010 兼容模式（32位宿主）");legacy.addActionListener(a->openNativeOffice("office32"));menu.add(legacy);menu.add(view);menu.add(editing);if(false){JMenuItem serverPreview=new JMenuItem("服务器排版预览");serverPreview.setEnabled(file!=null&&extension(file).matches("docx|xlsx|pptx"));serverPreview.addActionListener(a->renderPdf());menu.add(serverPreview);}menu.addSeparator();JMenuItem ext=new JMenuItem("外部软件打开");ext.addActionListener(a->external.doClick());menu.add(ext);menu.show(mode,0,mode.getHeight());});
+        mode.addActionListener(e->{JPopupMenu menu=new JPopupMenu();JMenuItem nativeItem=new JMenuItem("本机编辑（Office / WPS）"),view=new JMenuItem("内置预览"),editing=new JMenuItem("内置编辑");nativeItem.addActionListener(a->openNativeOffice());view.addActionListener(a->{if(file!=null&&confirmDiscard()){edit.setSelected(false);openUnchecked(file,true);}});editing.addActionListener(a->{if(file!=null&&confirmDiscard()){try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);}catch(IOException ex){message("无法创建编辑副本",ex.getMessage());return;}edit.setSelected(true);openUnchecked(file,true);}});JMenuItem onlineItem=new JMenuItem("在线编辑");onlineItem.setEnabled(file!=null&&extension(file).matches("docx|xlsx|pptx")&&OnlineOffice.enabled());onlineItem.addActionListener(a->openOnlineOffice(false));menu.add(onlineItem);menu.add(nativeItem);menu.add(view);menu.add(editing);if(false){JMenuItem serverPreview=new JMenuItem("服务器排版预览");serverPreview.setEnabled(file!=null&&extension(file).matches("docx|xlsx|pptx"));serverPreview.addActionListener(a->renderPdf());menu.add(serverPreview);}menu.addSeparator();JMenuItem ext=new JMenuItem("外部软件打开");ext.addActionListener(a->external.doClick());menu.add(ext);menu.show(mode,0,mode.getHeight());});
         more.addActionListener(e->{JPopupMenu menu=new JPopupMenu();for(AbstractButton source:new AbstractButton[]{refresh,render,original}){JMenuItem item=new JMenuItem(source.getText());item.setEnabled(source.isEnabled());if(source!=original||source.isVisible()){item.addActionListener(a->source.doClick());menu.add(item);}}JMenuItem diagnostics=new JMenuItem("Office / WPS 环境诊断");diagnostics.addActionListener(a->diagnoseOffice());menu.add(diagnostics);menu.addSeparator();JMenuItem closeDocument=new JMenuItem("关闭文档");closeDocument.setEnabled(file!=null);closeDocument.addActionListener(a->{if(confirmDiscard())clear();});menu.add(closeDocument);menu.show(more,0,more.getHeight());});
         for(JComponent c:new JComponent[]{choose,save,mode,more})tools.add(c);original.setVisible(false);edit.setEnabled(false);save.setEnabled(false);render.setEnabled(false);
         JPanel navigation=pageNavigation;navigation.setVisible(false);navigation.setOpaque(false);JButton previous=button("上一页"),next=button("下一页");navigation.add(previous,BorderLayout.WEST);navigation.add(pages);navigation.add(next,BorderLayout.EAST);previous.addActionListener(e->{if(pages.getSelectedIndex()>0)pages.setSelectedIndex(pages.getSelectedIndex()-1);});next.addActionListener(e->{if(pages.getSelectedIndex()+1<pages.getItemCount())pages.setSelectedIndex(pages.getSelectedIndex()+1);});
         JPanel top=new JPanel(new BorderLayout(0,5));top.setOpaque(false);JPanel rows=new JPanel(new BorderLayout(0,5));rows.setOpaque(false);rows.add(tools,BorderLayout.NORTH);rows.add(navigation,BorderLayout.SOUTH);rows.setMaximumSize(new Dimension(Integer.MAX_VALUE,rows.getPreferredSize().height));top.add(heading,BorderLayout.NORTH);top.add(rows,BorderLayout.CENTER);busy.setIndeterminate(true);busy.setPreferredSize(new Dimension(1,3));busy.setVisible(false);top.add(busy,BorderLayout.SOUTH);add(top,BorderLayout.NORTH);
-        canvas.setBackground(new Color(241, 243, 247));add(canvas);status.setForeground(new Color(111, 121, 137));status.setMinimumSize(new Dimension(0,20));add(status,BorderLayout.SOUTH);setTransferHandler(dropHandler(null));showEmpty("拖入文件预览","Markdown · HTML · Word · Excel · PPT · PDF · 图片");
+        onlineNotice.add(onlineFailureText,BorderLayout.CENTER);
+        JPanel noticeActions=new JPanel(new FlowLayout(FlowLayout.RIGHT,4,0));
+        JButton failureDetails=button("查看原因");
+        failureDetails.addActionListener(e->{
+            JTextArea details=new JTextArea(lastOnlineFailure,8,36);
+            details.setEditable(false);
+            details.setLineWrap(true);
+            details.setWrapStyleWord(true);
+            details.setCaretPosition(0);
+            JOptionPane.showMessageDialog(this,new JScrollPane(details),"在线 Office 未打开",JOptionPane.WARNING_MESSAGE);
+        });
+        openMarket.addActionListener(e->PluginMarketDialog.show(SwingUtilities.getWindowAncestor(this)));
+        noticeActions.add(failureDetails);
+        noticeActions.add(openMarket);
+        onlineNotice.add(noticeActions,BorderLayout.EAST);
+        onlineNotice.setVisible(false);
+        JPanel footer=new JPanel(new BorderLayout());
+        footer.add(status,BorderLayout.NORTH);
+        footer.add(onlineNotice,BorderLayout.SOUTH);
+        canvas.setBackground(new Color(241, 243, 247));add(canvas);status.setForeground(new Color(111, 121, 137));status.setMinimumSize(new Dimension(0,20));add(footer,BorderLayout.SOUTH);setTransferHandler(dropHandler(null));showEmpty("拖入文件预览","Markdown · HTML · Word · Excel · PPT · PDF · 图片");
         choose.addActionListener(e->chooseFile());refresh.addActionListener(e->{if(file!=null)open(file);});external.addActionListener(e->{try{if(file!=null)Desktop.getDesktop().open(file);}catch(Exception ex){message("无法外部打开",ex.getMessage());}});
         edit.addActionListener(e->{if(file==null)return;boolean selected=edit.isSelected();if(!confirmDiscard()){edit.setSelected(!selected);return;}if(selected){try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);title.setText(file.getName());}catch(IOException ex){edit.setSelected(false);message("无法创建编辑副本",ex.getMessage());return;}}loadPage(file,currentPage);});save.addActionListener(e->saveEdits());render.addActionListener(e->{if(file!=null&&confirmDiscard())renderPdf();});original.addActionListener(e->{if(renderedSource!=null){File source=renderedSource;renderedSource=null;open(source);}});
         pages.addActionListener(e->{if(updating||file==null||pages.getSelectedIndex()<0)return;int nextPage=pages.getSelectedIndex();if(nextPage==currentPage)return;if(!confirmDiscard()){updating=true;pages.setSelectedIndex(currentPage);updating=false;return;}loadPage(file,nextPage);});
@@ -65,23 +99,101 @@ public final class OfficePreviewPanel extends JPanel {
     public boolean hasUnsavedChanges(){finishCellEditing();return (nativeHost!=null&&nativeHost.active())||(editSession!=null&&editSession.dirty())||(textPreview!=null&&textPreview.dirty());}
     public boolean isNativeEditing(File target){return nativeHost!=null&&nativeHost.active()&&file!=null&&file.getAbsoluteFile().equals(target.getAbsoluteFile());}
     private void diagnoseOffice(){final File project=root==null?new File(System.getProperty("user.home"),".ai-coding-client/diagnostics"):root;new SwingWorker<String,Void>(){protected String doInBackground()throws Exception{java.nio.file.Files.createDirectories(project.toPath());String result=new OfficeComBridge().environment(project).toPrettyString();java.nio.file.Path cache=project.toPath().resolve(".codewise-office-preview");java.nio.file.Files.createDirectories(cache);java.nio.file.Path report=cache.resolve("office-diagnostics.txt");java.nio.file.Files.write(report,result.getBytes(java.nio.charset.StandardCharsets.UTF_8));return "检测完成；组件注册不代表能够实际嵌入。\n诊断报告："+report+"\n原生打开失败时，另请查看 host-*/diagnostic.log 和 host.log。";}protected void done(){try{JOptionPane.showMessageDialog(OfficePreviewPanel.this,get(),"Office / WPS 环境诊断",JOptionPane.INFORMATION_MESSAGE);}catch(Exception ex){JOptionPane.showMessageDialog(OfficePreviewPanel.this,cause(ex),"Office / WPS 诊断失败",JOptionPane.ERROR_MESSAGE);}}}.execute();}
-    private void openNativeOffice(){openNativeOffice("auto");}
-    private void openNativeOffice(final String engine){
-        if(file==null||!isWritable(file)||!extension(file).matches("docx|xlsx|pptx")){message("此文件不能原生编辑","请选择项目内Word、Excel或PPT文件，原生编辑需要本机Microsoft Office。");return;}
-        try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);title.setText(file.getName());}catch(IOException e){message("无法创建编辑副本",e.getMessage());return;}
-        final File target=file,project=root;final int expected=generation;busy.setVisible(true);message("正在检测本机Office…","");
-        new SwingWorker<Boolean,Void>(){protected Boolean doInBackground()throws Exception{if("office32".equals(engine))return true;String prog=extension(target).equals("docx")?"Word.Application":extension(target).equals("xlsx")?"Excel.Application":"PowerPoint.Application";return new com.company.aicoding.office.OfficeComBridge().environment(project).path("registered").path(prog).asBoolean();}
-            protected void done(){if(expected!=generation||!target.equals(file))return;busy.setVisible(false);try{if(!get()){JOptionPane.showMessageDialog(OfficePreviewPanel.this,"未检测到可用的 Microsoft Office / WPS 自动化组件，使用内置预览。","原生编辑不可用",JOptionPane.INFORMATION_MESSAGE);message("未检测到Microsoft Office，可继续基础编辑","本机Office原生编辑需安装并注册对应Word/Excel/PowerPoint组件，也可使用外部打开。");edit.setSelected(false);openUnchecked(target,true);return;}if(!confirmDiscard())return;generation++;if(loadWorker!=null)loadWorker.cancel(true);disposeEditors();editSession=null;editors.clear();canvas.removeAll();nativeHost=new NativeOfficeHost(project,target,engine,reason->{nativeHost=null;pages.setEnabled(true);edit.setSelected(false);openUnchecked(target,true);JTextArea detail=new JTextArea("原生编辑不可用，已恢复内置预览。\n"+reason,12,64);detail.setLineWrap(true);detail.setWrapStyleWord(true);detail.setEditable(false);Object[] actions={"留在内置预览","外部打开"};if(JOptionPane.showOptionDialog(OfficePreviewPanel.this,new JScrollPane(detail),"Office 打开失败",JOptionPane.DEFAULT_OPTION,JOptionPane.WARNING_MESSAGE,null,actions,actions[0])==1)try{Desktop.getDesktop().open(target);}catch(Exception failure){JOptionPane.showMessageDialog(OfficePreviewPanel.this,failure.getMessage());}});canvas.add(nativeHost);pages.setEnabled(false);edit.setEnabled(false);render.setEnabled(false);save.setEnabled(true);canvas.revalidate();canvas.repaint();message("原生Office编辑会话","切换文件或关闭软件时将询问保存；模型不能同时修改此文件。");}catch(Exception ex){JOptionPane.showMessageDialog(OfficePreviewPanel.this,cause(ex),"Office检测失败，使用内置预览",JOptionPane.WARNING_MESSAGE);edit.setSelected(false);openUnchecked(target,true);}}
-        }.execute();
+    private void openNativeOffice(){
+        if(file==null||!isWritable(file)||!extension(file).matches("docx|xlsx|pptx")) {
+            message("此文件不能本机编辑","请选择项目内的 Word、Excel 或 PPT 文件。");
+            return;
+        }
+        String[] labels={"自动选择","Microsoft Office 2010（32 位）","WPS","用系统关联的软件打开"};
+        JComboBox<String> choices=new JComboBox<>(labels);
+        JCheckBox remember=new JCheckBox("记住选择");
+        java.util.prefs.Preferences preferences=java.util.prefs.Preferences.userNodeForPackage(OfficePreviewPanel.class);
+        int saved=preferences.getInt("localOfficeEngine",0);
+        choices.setSelectedIndex(Math.max(0,Math.min(saved,labels.length-1)));
+        remember.setSelected(preferences.get("localOfficeEngine",null)!=null);
+        if(JOptionPane.showConfirmDialog(this,new Object[]{choices,remember},"本机编辑",
+                JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return;
+        if(!confirmDiscard())return;
+        int choice=choices.getSelectedIndex();
+        if(remember.isSelected())preferences.putInt("localOfficeEngine",choice);
+        else preferences.remove("localOfficeEngine");
+        try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);}
+        catch(IOException ex){message("无法创建编辑副本",ex.getMessage());return;}
+        File target=file;
+        if(choice==3){
+            new SwingWorker<Void,Void>(){
+                protected Void doInBackground() throws Exception{Desktop.getDesktop().open(target);return null;}
+                protected void done(){try{get();}catch(Exception ex){message("无法外部打开",cause(ex));}}
+            }.execute();
+            return;
+        }
+        openNativeEmbedded(target,new String[]{"auto","office32","wps"}[choice]);
     }
-    private void disposeEditors(){if(onlineHost!=null){onlineHost.close();onlineHost=null;}if(textPreview!=null)textPreview.disposePreview();if(slideEditor!=null)slideEditor.disposeEditor();textPreview=null;textSession=null;slideEditor=null;}
+
+    private void openNativeEmbedded(File target,String engine){
+        int expected=++generation;
+        if(loadWorker!=null)loadWorker.cancel(true);
+        disposeEditors();
+        editSession=null;
+        editors.clear();
+        canvas.removeAll();
+        nativeHost=new NativeOfficeHost(root==null?target.getParentFile():root,target,engine,reason->{
+            if(expected!=generation)return;
+            nativeHost=null;
+            edit.setSelected(false);
+            openUnchecked(target,true);
+            status.setToolTipText(reason);
+            message("本机编辑未打开，已返回内置预览",reason);
+        });
+        title.setText(target.getName());
+        canvas.add(nativeHost);
+        pages.setEnabled(false);
+        edit.setEnabled(false);
+        render.setEnabled(false);
+        save.setEnabled(true);
+        trackOpening(expected);
+        canvas.revalidate();
+        canvas.repaint();
+        message("正在打开本机编辑","可以取消打开，或关闭窗口。");
+    }
+
+    private void trackOpening(int expected){
+        cancelOfficeOpening.setVisible(true);
+        javax.swing.Timer timer=new javax.swing.Timer(150,null);
+        timer.addActionListener(event->{
+            if(expected!=generation){timer.stop();return;}
+            if((nativeHost!=null&&nativeHost.isOpening())||(onlineHost!=null&&onlineHost.isOpening()))return;
+            cancelOfficeOpening.setVisible(false);
+            timer.stop();
+        });
+        timer.start();
+    }
+
+    private boolean cancelPendingOffice(){
+        if(nativeHost!=null&&nativeHost.isOpening()){
+            nativeHost.cancelOpening();
+            nativeHost=null;
+        }else if(onlineHost!=null&&onlineHost.isOpening()){
+            onlineHost.close();
+            onlineHost=null;
+        }else return false;
+        generation++;
+        cancelOfficeOpening.setVisible(false);
+        return true;
+    }
+
+    private void disposeEditors(){cancelOfficeOpening.setVisible(false);if(onlineHost!=null){onlineHost.close();onlineHost=null;}if(textPreview!=null)textPreview.disposePreview();if(slideEditor!=null)slideEditor.disposeEditor();textPreview=null;textSession=null;slideEditor=null;}
     private void edited(){boolean dirty=hasUnsavedChanges();save.setEnabled(dirty&&!saving);badge.setText(dirty?"未保存":extension(file).toUpperCase(Locale.ROOT));}
     void saveDocument(){saveEdits();}
-    public boolean confirmDiscard(){if(onlineHost!=null&&!onlineHost.finish(this))return false;if(nativeHost!=null){if(!nativeHost.confirmClose(this))return false;nativeHost=null;pages.setEnabled(true);}if(saving){message("正在保存","请等待当前保存完成。");return false;}if(!hasUnsavedChanges())return true;boolean discard=JOptionPane.showConfirmDialog(this,"有未保存的修改。是否放弃并继续？\n选择“否”可返回后点击“保存修改”。","未保存修改",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)==JOptionPane.YES_OPTION;if(discard){editSession=null;save.setEnabled(false);}return discard;}
-    public void clear(){if((nativeHost!=null||onlineHost!=null)&&!confirmDiscard())return;disposeEditors();generation++;if(loadWorker!=null)loadWorker.cancel(true);if(renderWorker!=null)renderWorker.cancel(true);file=null;pageNavigation.setVisible(false);renderedSource=null;editSession=null;editors.clear();updating=true;pages.removeAllItems();updating=false;edit.setSelected(false);edit.setEnabled(false);save.setEnabled(false);render.setEnabled(false);original.setVisible(false);busy.setVisible(false);title.setText("文档工作区");badge.setText("预览");showEmpty("拖入文件预览","也可点击“打开”选择本地文件");message("拖入文件，或点击上方“打开文件”","");}
-    public void open(File target){if(!confirmDiscard())return;renderedSource=null;openUnchecked(target,false);}
+    public boolean confirmDiscard(){if(cancelPendingOffice()){edit.setSelected(false);openUnchecked(file,true);return true;}if(onlineHost!=null&&!onlineHost.finish(this))return false;if(nativeHost!=null){if(!nativeHost.confirmClose(this))return false;nativeHost=null;pages.setEnabled(true);}if(saving){message("正在保存","请等待当前保存完成。");return false;}if(!hasUnsavedChanges())return true;boolean discard=JOptionPane.showConfirmDialog(this,"有未保存的修改。是否放弃并继续？\n选择“否”可返回后点击“保存修改”。","未保存修改",JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE)==JOptionPane.YES_OPTION;if(discard){editSession=null;save.setEnabled(false);}return discard;}
+    public void clear(){if((nativeHost!=null||onlineHost!=null)&&!confirmDiscard())return;onlineNotice.setVisible(false);disposeEditors();generation++;if(loadWorker!=null)loadWorker.cancel(true);if(renderWorker!=null)renderWorker.cancel(true);file=null;pageNavigation.setVisible(false);renderedSource=null;editSession=null;editors.clear();updating=true;pages.removeAllItems();updating=false;edit.setSelected(false);edit.setEnabled(false);save.setEnabled(false);render.setEnabled(false);original.setVisible(false);busy.setVisible(false);title.setText("文档工作区");badge.setText("预览");showEmpty("拖入文件预览","也可点击“打开”选择本地文件");message("拖入文件，或点击上方“打开文件”","");}
+    public void open(File target){if(!confirmDiscard())return;onlineNotice.setVisible(false);renderedSource=null;openUnchecked(target,false);}
     private void openUnchecked(File target,boolean keepEdit){
-        if(!keepEdit&&OnlineOffice.enabled()&&target.isFile()&&extension(target).matches("docx|xlsx|pptx")){file=target;openOnlineOffice();return;}
+        if(!keepEdit&&target.isFile()&&extension(target).matches("docx|xlsx|pptx")){
+            file=target;
+            if(OnlineOffice.enabled()){openOnlineOffice(true);return;}
+            if(tryNativeFallback(target))return;
+        }
         pages.setEnabled(true);pageNavigation.setVisible(true);
         if(!target.isFile()||!supports(target)){message("无法预览","支持Markdown、HTML、DOCX、XLSX、PPTX、PDF及图片。");return;}
         if(renderWorker!=null)renderWorker.cancel(true);if(loadWorker!=null)loadWorker.cancel(true);
@@ -96,16 +208,72 @@ public final class OfficePreviewPanel extends JPanel {
             protected void done(){if(version!=generation)return;try{java.util.List<String> names=get();updating=true;pages.removeAllItems();for(String name:names)pages.addItem(name);pages.setSelectedIndex(names.isEmpty()?-1:0);updating=false;currentPage=0;if(names.isEmpty()){busy.setVisible(false);message("文件没有可预览内容","");showEmpty("暂无内容","可以通过对话添加内容");}else loadPage(target,0);}catch(Exception ex){updating=false;failed(ex);}}
         };loadWorker.execute();
     }
-    private void openOnlineOffice(){
+    private boolean tryNativeFallback(File target){
+        if(!System.getProperty("os.name","").startsWith("Windows")||!isWritable(target))return false;
+        try{
+            file=com.company.aicoding.office.OfficeSafety.workingCopy(target);
+        }catch(IOException ex){
+            return false;
+        }
+        int saved=java.util.prefs.Preferences.userNodeForPackage(OfficePreviewPanel.class).getInt("localOfficeEngine",0);
+        String engine=saved==1?"office32":saved==2?"wps":"auto";
+        openNativeEmbedded(file,engine);
+        return true;
+    }
+
+    private void openOnlineOffice(boolean automatic){
         if(file==null||!confirmDiscard())return;
-        try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);}catch(IOException e){message("无法创建编辑副本",e.getMessage());return;}
+        try{file=com.company.aicoding.office.OfficeSafety.workingCopy(file);}catch(IOException e){if(automatic){edit.setSelected(false);openUnchecked(file,true);}else message("无法创建编辑副本",e.getMessage());return;}
         generation++;if(loadWorker!=null)loadWorker.cancel(true);if(renderWorker!=null)renderWorker.cancel(true);
         disposeEditors();editSession=null;editors.clear();canvas.removeAll();pageNavigation.setVisible(false);busy.setVisible(false);
         title.setText(file.getName());badge.setText("在线编辑");edit.setEnabled(false);save.setEnabled(false);render.setEnabled(false);
         final File target=file;final int expected=generation;
-        onlineHost=new OnlineOfficeHost(file,text->message(text,""),reason->{if(expected!=generation||!target.equals(file))return;if(onlineHost!=null)onlineHost.close();onlineHost=null;edit.setSelected(false);openUnchecked(target,true);status.setToolTipText(reason);message("在线服务不可用，已使用内置预览",reason);});canvas.add(onlineHost);canvas.revalidate();canvas.repaint();
+        onlineNotice.setVisible(false);
+        onlineHost=new OnlineOfficeHost(file,automatic,text->message(text,""),reason->{
+            if(expected!=generation||!target.equals(file))return;
+            if(onlineHost!=null)onlineHost.close();
+            onlineHost=null;
+            if(!automatic||!tryNativeFallback(target)){
+                edit.setSelected(false);
+                openUnchecked(target,true);
+            }
+            reportOnlineFailure(reason);
+        },reason->{if(expected==generation)reportOnlineFailure(reason);});
+        canvas.add(onlineHost);
+        trackOpening(expected);
+        canvas.revalidate();
+        canvas.repaint();
         message("正在打开在线文档…","");
     }
+    private void reportOnlineFailure(String reason){
+        lastOnlineFailure=reason;
+        String lower=reason.toLowerCase(java.util.Locale.ROOT);
+        boolean runtime=lower.contains("webview2") &&
+                (lower.contains("runtime")||lower.contains("运行时")||lower.contains("运行环境"));
+        boolean dotnet=lower.contains(".net framework") &&
+                (lower.contains("install")||lower.contains("缺少")||lower.contains("未安装"));
+        openMarket.setVisible(runtime||dotnet);
+        onlineFailureText.setText(runtime?"WebView2 运行环境缺失或不兼容":dotnet?"需要 .NET Framework 运行环境":"在线 Office 未打开");
+        onlineNotice.setVisible(true);
+        if(!runtime||!com.company.aicoding.market.PluginManager.automatic())return;
+        onlineFailureText.setText("正在从内网市场检查 WebView2…");
+        new SwingWorker<String,Void>(){
+            protected String doInBackground()throws Exception{
+                return com.company.aicoding.market.PluginManager.ensure("webview2");
+            }
+            protected void done(){
+                if(!onlineNotice.isVisible()||!reason.equals(lastOnlineFailure))return;
+                try{
+                    lastOnlineFailure=reason+"\n\n"+get();
+                    onlineFailureText.setText("已检查 WebView2，请查看结果后重试");
+                }catch(Exception ex){
+                    lastOnlineFailure=reason+"\n\n"+cause(ex);
+                    onlineFailureText.setText("WebView2 自动补齐未完成");
+                }
+            }
+        }.execute();
+    }
+
     private static final class PageData{BufferedImage image;String html,note;Object[][] cells;String[] columns;OfficeEditSession editor;TextDocumentSession text;Dimension slideSize;java.util.Map<Integer,java.awt.geom.Rectangle2D> anchors=new HashMap<>();}
     private void loadPage(File target,int index){
         disposeEditors();final int version=++generation;final boolean editing=edit.isSelected();currentPage=index;editSession=null;editors.clear();save.setEnabled(false);busy.setVisible(true);message(editing?"正在准备编辑…":"正在生成预览…","");showEmpty("正在载入…","");

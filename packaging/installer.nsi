@@ -4,6 +4,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 Var TestMode
+Var UpdateFlow
 Var OldVersion
 Var WelcomeTitle
 Var WelcomeText
@@ -13,6 +14,10 @@ Function .onInit
  ${GetOptions} $0 "/TEST" $1
  IfErrors +2
  StrCpy $TestMode "1"
+ ClearErrors
+ ${GetOptions} $0 "/UPDATEFLOW" $1
+ IfErrors +2
+ StrCpy $UpdateFlow "1"
  StrCpy $WelcomeTitle "安装东安智码"
  StrCpy $WelcomeText "安装程序将为你配置本机程序。项目、知识库和用户设置会保存在原来的位置。"
  IfFileExists "$INSTDIR\active-version.txt" 0 fresh
@@ -52,6 +57,10 @@ Function .onInit
  Abort
  ready:
 FunctionEnd
+Function FinishPre
+ StrCmp $UpdateFlow "1" 0 +2
+ Abort
+FunctionEnd
 Function DirectoryPre
  StrCmp $OldVersion "" +2
  Abort
@@ -82,6 +91,7 @@ RequestExecutionLevel user
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE FinishPre
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
