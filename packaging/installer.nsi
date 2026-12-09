@@ -18,8 +18,20 @@ Function .onInit
  ${GetOptions} $0 "/UPDATEFLOW" $1
  IfErrors +2
  StrCpy $UpdateFlow "1"
- StrCpy $WelcomeTitle "安装东安智码"
+ StrCpy $WelcomeTitle "安装东曜·灵犀"
  StrCpy $WelcomeText "安装程序将为你配置本机程序。项目、知识库和用户设置会保存在原来的位置。"
+ ; Resolve previous installations in place.
+ StrCmp $TestMode "1" readVersion
+ IfFileExists "$INSTDIR\active-version.txt" readVersion
+ ReadRegStr $1 HKCU "Software\CodeWise" "InstallDir"
+ StrCmp $1 "" legacyDefault
+ IfFileExists "$1\active-version.txt" useLegacy
+ legacyDefault:
+ StrCpy $1 "$LOCALAPPDATA\Programs\DongAnCodeWise"
+ IfFileExists "$1\active-version.txt" 0 readVersion
+ useLegacy:
+ StrCpy $INSTDIR $1
+ readVersion:
  IfFileExists "$INSTDIR\active-version.txt" 0 fresh
  FileOpen $0 "$INSTDIR\active-version.txt" r
  FileRead $0 $OldVersion
@@ -28,7 +40,7 @@ Function .onInit
  System::Call 'shlwapi::StrSpnW(w "$OldVersion", w "0123456789.") i.r2'
  StrCmp $1 $2 0 invalid
  StrCmp $1 0 invalid
- StrCpy $WelcomeTitle "更新东安智码"
+ StrCpy $WelcomeTitle "更新东曜·灵犀"
  StrCpy $WelcomeText "将更新现有程序，保留项目、知识库和用户设置。无需重新选择安装位置。"
  !ifdef UPDATE_ONLY
   StrCmp $OldVersion "${PAYLOAD_VERSION}" 0 +4
@@ -38,9 +50,9 @@ Function .onInit
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File "validate-update-runtime.ps1"
-  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\validate-update-runtime.ps1" -Base "$INSTDIR\versions\$OldVersion" -Log "$TEMP\CodeWise-update-runtime.log"' $0
+  ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\validate-update-runtime.ps1" -Base "$INSTDIR\versions\$OldVersion" -Log "$TEMP\DongyaoLingxi-update-runtime.log"' $0
   StrCmp $0 0 ready
-  MessageBox MB_ICONSTOP "现有 Java 运行环境无法启动或版本不符。详细原因见：$TEMP\CodeWise-update-runtime.log。可用完整安装包修复。" /SD IDOK
+  MessageBox MB_ICONSTOP "现有 Java 运行环境无法启动或版本不符。详细原因见：$TEMP\DongyaoLingxi-update-runtime.log。可用完整安装包修复。" /SD IDOK
   SetErrorLevel 2
   Abort
  !endif
@@ -77,14 +89,14 @@ FunctionEnd
 !ifndef OUTPUT
 !error "OUTPUT required"
 !endif
-Name "东安智码 ${VERSION}"
+Name "东曜·灵犀 ${VERSION}"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\Programs\DongAnCodeWise"
-InstallDirRegKey HKCU "Software\CodeWise" "InstallDir"
+InstallDir "$LOCALAPPDATA\Programs\DongyaoLingxi"
+InstallDirRegKey HKCU "Software\DongyaoLingxi" "InstallDir"
 RequestExecutionLevel user
 !define MUI_ABORTWARNING
 !define MUI_ICON "softwarelogo.ico"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\DongAn-CodeWise.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Dongyao-Lingxi.exe"
 !define MUI_WELCOMEPAGE_TITLE "$WelcomeTitle"
 !define MUI_WELCOMEPAGE_TEXT "$WelcomeText"
 !insertmacro MUI_PAGE_WELCOME
@@ -105,7 +117,7 @@ Section "智码"
  System::Call 'kernel32::CloseHandle(p r0)'
  Goto payloadUnlocked
  payloadBusy:
- MessageBox MB_ICONSTOP "此版本正在运行或程序文件被占用。请先退出东安智码，再重新安装；未覆盖现有程序文件。" /SD IDOK
+ MessageBox MB_ICONSTOP "此版本正在运行或程序文件被占用。请先退出东曜·灵犀，再重新安装；未覆盖现有程序文件。" /SD IDOK
  SetErrorLevel 2
  Abort
  payloadUnlocked:
@@ -129,22 +141,36 @@ Section "智码"
  !else
  File /r /x libreoffice /x OfficeWebHost.exe /x OfficeWebHost-new.exe "${PAYLOAD}\*.*"
  !endif
+ File /oname=Dongyao-Lingxi.ico "softwarelogo.ico"
  SetOutPath "$INSTDIR"
- File /oname=DongAn-CodeWise.exe "${LAUNCHER}"
+ File /oname=Dongyao-Lingxi.exe "${LAUNCHER}"
  FileOpen $0 "$INSTDIR\active-version.txt" w
  FileWrite $0 "${PAYLOAD_VERSION}"
  FileClose $0
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  StrCmp $TestMode "1" done
- CreateDirectory "$SMPROGRAMS\东安智码"
- CreateShortcut "$SMPROGRAMS\东安智码\东安智码.lnk" "$INSTDIR\DongAn-CodeWise.exe"
- CreateShortcut "$DESKTOP\东安智码.lnk" "$INSTDIR\DongAn-CodeWise.exe"
- WriteRegStr HKCU "Software\CodeWise" "InstallDir" "$INSTDIR"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "DisplayName" "东安智码"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "DisplayVersion" "${VERSION}"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
- WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "NoModify" 1
- WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "NoRepair" 1
+ Delete "$DESKTOP\东安智码.lnk"
+ Delete "$SMPROGRAMS\东安智码\东安智码.lnk"
+ RMDir "$SMPROGRAMS\东安智码"
+ Delete "$DESKTOP\灵犀.lnk"
+ Delete "$SMPROGRAMS\灵犀\灵犀.lnk"
+ RMDir "$SMPROGRAMS\灵犀"
+ CreateDirectory "$SMPROGRAMS\东曜·灵犀"
+ CreateShortcut "$SMPROGRAMS\东曜·灵犀\东曜·灵犀.lnk" "$INSTDIR\Dongyao-Lingxi.exe" "" "$INSTDIR\versions\${PAYLOAD_VERSION}\Dongyao-Lingxi.ico" 0
+ CreateShortcut "$DESKTOP\东曜·灵犀.lnk" "$INSTDIR\Dongyao-Lingxi.exe" "" "$INSTDIR\versions\${PAYLOAD_VERSION}\Dongyao-Lingxi.ico" 0
+ WriteRegStr HKCU "Software\DongyaoLingxi" "InstallDir" "$INSTDIR"
+ ReadRegStr $1 HKCU "Software\CodeWise" "InstallDir"
+ StrCmp $1 "$INSTDIR" 0 checkLegacyUninstall
+ DeleteRegValue HKCU "Software\CodeWise" "InstallDir"
+ checkLegacyUninstall:
+ ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise" "UninstallString"
+ StrCmp $1 '$\"$INSTDIR\Uninstall.exe$\"' 0 +2
+ DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi" "DisplayName" "东曜·灵犀"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi" "DisplayVersion" "${VERSION}"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
+ WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi" "NoModify" 1
+ WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi" "NoRepair" 1
  done:
 SectionEnd
 Section "Uninstall"
@@ -152,12 +178,13 @@ Section "Uninstall"
  ; Only installed application payload is removed; user projects and home configuration are never touched.
  RMDir /r "$INSTDIR\versions"
  Delete "$INSTDIR\active-version.txt"
+ Delete "$INSTDIR\Dongyao-Lingxi.exe"
  Delete "$INSTDIR\DongAn-CodeWise.exe"
  Delete "$INSTDIR\Uninstall.exe"
- Delete "$DESKTOP\东安智码.lnk"
- Delete "$SMPROGRAMS\东安智码\东安智码.lnk"
- RMDir "$SMPROGRAMS\东安智码"
+ Delete "$DESKTOP\东曜·灵犀.lnk"
+ Delete "$SMPROGRAMS\东曜·灵犀\东曜·灵犀.lnk"
+ RMDir "$SMPROGRAMS\东曜·灵犀"
  RMDir "$INSTDIR"
- DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongAnCodeWise"
- DeleteRegKey HKCU "Software\CodeWise"
+ DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DongyaoLingxi"
+ DeleteRegValue HKCU "Software\DongyaoLingxi" "InstallDir"
 SectionEnd

@@ -5,7 +5,7 @@
 
     <groupId>com.company.aicoding</groupId>
     <artifactId>ai-coding-client</artifactId>
-    <version>1.10.5</version>
+    <version>1.11.7</version>
     <packaging>jar</packaging>
 
     <name>DongAn CodeWise</name>
@@ -177,3 +177,5 @@
         </profile>
     </profiles>
 </project>
+
+

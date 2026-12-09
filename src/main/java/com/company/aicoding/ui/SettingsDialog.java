@@ -58,6 +58,7 @@ public class SettingsDialog extends JDialog {
     private final JCheckBox screenshotEnabled=new JCheckBox("启用截图快捷键",ScreenshotShortcuts.enabled());
     private int screenshotKey=ScreenshotShortcuts.key(),screenshotModifiers=ScreenshotShortcuts.modifiers();
     private final JTextField screenshotShortcut=new JTextField(20);
+    private final JCheckBox mascotSelectionBox = new JCheckBox("选中文字后自动显示", DesktopMascot.selectionToolbarEnabled());
     private final JCheckBox mascotEnabledBox=new JCheckBox("开启",MascotPreferences.enabled());
     private final JComboBox<String> captureModeBox=new JComboBox<>(new String[]{"自动（兼容）","系统桌面截图","当前窗口截图"});
     private boolean approved;
@@ -132,6 +133,7 @@ public class SettingsDialog extends JDialog {
         modelWindowField.setToolTipText("接口未公布窗口时使用此值；请填写内网服务器实际部署窗口，不是模型宣传上限。");
         addRow(softwareForm, softwareRow++, "界面缩放（重启生效）", uiScaleBox);
         addRow(softwareForm,softwareRow++,"发仔",mascotEnabledBox);
+        addRow(softwareForm,softwareRow++,"发仔文本操作条",mascotSelectionBox);
         advancedPanel.setVisible(false);
 
         JPanel advancedHeader = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -322,6 +324,7 @@ public class SettingsDialog extends JDialog {
             ScreenshotShortcuts.save(screenshotEnabled.isSelected(),screenshotKey,screenshotModifiers);
             ScreenshotShortcuts.saveCaptureMode(new String[]{"auto","native","window"}[Math.max(0,captureModeBox.getSelectedIndex())]);
             MascotPreferences.save(mascotEnabledBox.isSelected());
+            DesktopMascot.setSelectionToolbarEnabled(mascotSelectionBox.isSelected());
             approved = true;
             dispose();
         } catch (Exception ex) {
@@ -364,7 +367,7 @@ public class SettingsDialog extends JDialog {
                 readSvnClientExecutablePath()
         ).withThinking(thinkingEnabledBox.isSelected(), format, template)
                 .withContextBudget(parsePositiveInt(contextTokensField.getText(), "总上下文 Token"),
-                        parsePositiveInt(modelWindowField.getText(), "模型窗口 Token"), autoModelWindowBox.isSelected()).withDatabaseRole(config.getDatabaseRole()).withAutoApproveAgentActions(autoActionsBox.isSelected());
+                        parsePositiveInt(modelWindowField.getText(), "模型窗口 Token"), autoModelWindowBox.isSelected()).withDatabaseRole(config.getDatabaseRole()).withDatabaseRemark(config.getDatabaseRemark()).withAutoApproveAgentActions(autoActionsBox.isSelected());
     }
 
     private String uiScaleLabel(int value) {

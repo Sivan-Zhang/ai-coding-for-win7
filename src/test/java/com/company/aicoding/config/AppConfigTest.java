@@ -11,6 +11,24 @@ import java.util.Properties;
 import static org.junit.Assert.assertEquals;
 
 public class AppConfigTest {
+    @Test public void upgradesCachedModelOnceAndKeepsDatabaseSettings() throws Exception {
+        File file = temporaryFolder.newFile("model-migration.properties");
+        java.util.Properties properties = new java.util.Properties();
+        properties.setProperty("api.baseUrl", "http://127.0.0.1:1234/v1");
+        properties.setProperty("api.model", "old-model");
+        properties.setProperty("api.key", "example");
+        properties.setProperty("db.jdbcUrl", "jdbc:h2:mem:migration");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) { properties.store(out, "old"); }
+        AppConfig migrated = AppConfig.load(file, true);
+        org.junit.Assert.assertEquals(AppConfig.DEFAULT_MODEL_GATEWAY, migrated.getApiBaseUrl());
+        org.junit.Assert.assertEquals("Qwen3.8-27B", migrated.getModel());
+        org.junit.Assert.assertEquals("", migrated.getApiKey());
+        org.junit.Assert.assertEquals("jdbc:h2:mem:migration", migrated.getDatabaseJdbcUrl());
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) { properties.load(in); }
+        properties.setProperty("api.model", "manually-changed");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) { properties.store(out, "changed"); }
+        org.junit.Assert.assertEquals("manually-changed", AppConfig.load(file, true).getModel());
+    }
     @Test public void agentAuthorizationSurvivesCopiesAndStorage()throws Exception{
         AppConfig base=new AppConfig("http://server/v1","","qwen",90,.2,4096,true,0,0);
         assertEquals(false,base.isAutoApproveAgentActions());

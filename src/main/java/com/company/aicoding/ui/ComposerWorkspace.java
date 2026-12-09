@@ -5,7 +5,7 @@ import javax.swing.*;import javax.swing.event.*;import java.awt.*;import java.aw
 /** Empty conversations are centered; active conversations keep a compact draggable input. */
 final class ComposerWorkspace extends JPanel {
  private final Component timeline;private final MascotComposer composer;private final JTextArea text;private final BooleanSupplier empty;
- private final JLabel welcome=new JLabel("东安智码，数智赋能",SwingConstants.CENTER);
+ private final JLabel welcome=new JLabel("东曜·灵犀，数智赋能",SwingConstants.CENTER);
  private final JComponent divider=new JComponent(){protected void paintComponent(Graphics g){g.setColor(new Color(221,226,233));g.drawLine(0,getHeight()/2,getWidth(),getHeight()/2);}};
  private JPanel modeBar, presetBar;
  private java.util.function.Supplier<String> mode;

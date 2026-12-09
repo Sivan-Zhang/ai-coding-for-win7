@@ -88,6 +88,16 @@ public class ProjectStore {
         return filterConversations(loadAllConversations(projectId), false);
     }
 
+    public List<ConversationRecord> loadStartedConversations(String projectId) {
+        List<ConversationRecord> conversations = loadConversations(projectId);
+        conversations.removeIf(record -> {
+            if (!"新对话".equals(record.getTitle())) return false;
+            File messages = conversationMessagesFile(projectId, record.getId());
+            return !messages.isFile() || (messages.length() <= 8 && loadConversation(projectId, record.getId()).isEmpty());
+        });
+        return conversations;
+    }
+
     public List<ConversationRecord> loadArchivedConversations(String projectId) {
         return filterConversations(loadAllConversations(projectId), true);
     }
@@ -129,13 +139,18 @@ public class ProjectStore {
     }
 
     public ConversationRecord createConversation(String projectId, String title) throws IOException {
+        return createConversation(projectId, title, null);
+    }
+
+    public ConversationRecord createConversation(String projectId, String title, String mode) throws IOException {
         List<ConversationRecord> conversations = loadAllConversations(projectId);
         long now = System.currentTimeMillis();
         ConversationRecord conversation = new ConversationRecord(UUID.randomUUID().toString(),
                 normalizeTitle(title), now, now);
+        if (mode != null) setConversationMode(projectId, conversation.getId(), mode);
+        else ensureConversationDir(projectId, conversation.getId());
         conversations.add(conversation);
         saveConversations(projectId, conversations);
-        ensureConversationDir(projectId, conversation.getId());
         return conversation;
     }
 
@@ -229,6 +244,50 @@ public class ProjectStore {
         ensureConversationDir(projectId, conversationId);
         Files.write(conversationSummaryFile(projectId, conversationId).toPath(),
                 (summary == null ? "" : summary).getBytes(StandardCharsets.UTF_8));
+    }
+
+    public long loadContextCheckpoint(String projectId, String conversationId) {
+        File file = new File(conversationDir(projectId, conversationId), "context-checkpoint.txt");
+        if (!file.isFile()) return 0;
+        try {
+            String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            return Long.parseLong(content.split("\\r?\\n", 2)[0].trim());
+        } catch (IOException | NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
+    public void saveContextCheckpoint(String projectId, String conversationId, long timestamp) throws IOException {
+        saveContextCheckpoint(projectId, conversationId, timestamp, "");
+    }
+
+    public String loadCompactedContext(String projectId, String conversationId) {
+        File file = new File(conversationDir(projectId, conversationId), "context-checkpoint.txt");
+        if (!file.isFile()) return "";
+        try {
+            String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            int newline = content.indexOf('\n');
+            return newline < 0 ? "" : content.substring(newline + 1);
+        } catch (IOException ignored) {
+            return "";
+        }
+    }
+
+    public void saveContextCheckpoint(String projectId, String conversationId, long timestamp, String summary) throws IOException {
+        ensureConversationDir(projectId, conversationId);
+        File file = new File(conversationDir(projectId, conversationId), "context-checkpoint.txt");
+        java.nio.file.Path pending = Files.createTempFile(file.getParentFile().toPath(), ".context-", ".tmp");
+        try {
+            Files.write(pending, (timestamp + "\n" + summary).getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(pending, file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(pending, file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(pending);
+        }
     }
 
     public DatabaseSessionState loadDatabaseSessionState(String projectId, String conversationId) {

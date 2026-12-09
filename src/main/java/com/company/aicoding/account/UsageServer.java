@@ -30,6 +30,7 @@ public final class UsageServer implements AutoCloseable {
         this.jdbc=jdbc;
         try(Connection c=connection(); Statement s=c.createStatement()) {
             s.execute("CREATE TABLE IF NOT EXISTS cw_users(id VARCHAR(80) PRIMARY KEY, username VARCHAR(64) UNIQUE, display_name VARCHAR(80), password_hash VARCHAR(300), admin BOOLEAN, enabled BOOLEAN, guest BOOLEAN)");
+            s.execute("ALTER TABLE cw_users ADD COLUMN IF NOT EXISTS department VARCHAR(80)");
             s.execute("CREATE TABLE IF NOT EXISTS cw_sessions(token_hash VARCHAR(64) PRIMARY KEY, user_id VARCHAR(80), expires BIGINT)");
             s.execute("CREATE TABLE IF NOT EXISTS cw_ingest(token_hash VARCHAR(64) PRIMARY KEY, user_id VARCHAR(80), expires BIGINT)");
             s.execute("CREATE TABLE IF NOT EXISTS cw_events(event_id VARCHAR(40) PRIMARY KEY, user_id VARCHAR(80), kind VARCHAR(40), happened BIGINT, seconds INT, received BIGINT)");
@@ -37,6 +38,8 @@ public final class UsageServer implements AutoCloseable {
             s.execute("CREATE TABLE IF NOT EXISTS cw_password_requests(id VARCHAR(40) PRIMARY KEY, user_id VARCHAR(80), new_hash VARCHAR(300), base_hash VARCHAR(300), status VARCHAR(20), created BIGINT, reviewed BIGINT, reviewer VARCHAR(80))");
             s.execute("CREATE INDEX IF NOT EXISTS cw_password_user ON cw_password_requests(user_id,status)");
             s.execute("CREATE INDEX IF NOT EXISTS cw_event_user_time ON cw_events(user_id,happened)");
+            for (String table : Arrays.asList("cw_sessions", "cw_ingest"))
+                s.executeUpdate("DELETE FROM " + table + " WHERE user_id IN (SELECT id FROM cw_users WHERE admin=FALSE AND guest=FALSE AND password_hash IS NULL)");
             try(ResultSet rs=s.executeQuery("SELECT COUNT(*) FROM cw_users WHERE admin=TRUE")) {
                 rs.next(); if(rs.getInt(1)==0) {
                     if(adminPassword!=null&&adminPassword.startsWith("REPLACE_"))throw new Failure(400,"请先修改初始管理员密码，不能使用配置模板中的占位值");
@@ -93,13 +96,47 @@ public final class UsageServer implements AutoCloseable {
             }
             if("/api/employee-login".equals(path)&&"POST".equals(method)) {
                 limitLogin(ex);
-                String employee = body(ex).path("employeeNo").asText().trim().toLowerCase(Locale.ROOT);
-                try(Connection c=connection(); PreparedStatement s=c.prepareStatement(
-                        "SELECT id,display_name FROM cw_users WHERE username=? AND enabled=TRUE AND guest=FALSE AND admin=FALSE")) {
-                    s.setString(1,employee);
-                    try(ResultSet r=s.executeQuery()) {
-                        if(!r.next())throw new Failure(401,"工号不在启用的员工名单中，请联系管理员。");
-                        reply(ex,200,credentials(r.getString("id"),r.getString("display_name"),false,false));
+                JsonNode request = body(ex);
+                String employee = employeeNumber(request.path("employeeNo").asText());
+                String password = request.path("password").asText();
+                String next = request.path("newPassword").asText();
+                if (password.isEmpty() || password.length() > 200) throw new Failure(401, "请输入有效密码");
+                try (Connection c = connection(); PreparedStatement query = c.prepareStatement(
+                        "SELECT id,display_name,password_hash FROM cw_users WHERE username=? AND enabled=TRUE AND guest=FALSE AND admin=FALSE FOR UPDATE")) {
+                    c.setAutoCommit(false);
+                    query.setString(1, employee);
+                    try (ResultSet row = query.executeQuery()) {
+                        if (!row.next()) throw new Failure(401, "工号或密码错误，或账号已停用");
+                        String id = row.getString("id");
+                        String name = row.getString("display_name");
+                        String hash = row.getString("password_hash");
+                        boolean first = hash == null;
+                        if (!(first ? "Aa111111".equals(password) : verify(password, hash)))
+                            throw new Failure(401, "工号或密码错误，或账号已停用");
+                        if (first && next.isEmpty()) {
+                            c.rollback();
+                            reply(ex, 200, map("passwordLogin", true, "mustChangePassword", true));
+                            return;
+                        }
+                        if (!next.isEmpty()) {
+                            if ("Aa111111".equals(next) || next.equals(password))
+                                throw new Failure(400, "新密码必须不同于旧密码和初始密码");
+                            try (PreparedStatement update = c.prepareStatement("UPDATE cw_users SET password_hash=? WHERE id=?")) {
+                                update.setString(1, passwordHash(next));
+                                update.setString(2, id);
+                                update.executeUpdate();
+                            }
+                            for (String table : Arrays.asList("cw_sessions", "cw_ingest")) {
+                                try (PreparedStatement delete = c.prepareStatement("DELETE FROM " + table + " WHERE user_id=?")) {
+                                    delete.setString(1, id);
+                                    delete.executeUpdate();
+                                }
+                            }
+                        }
+                        Map<String,Object> result = credentials(c, id, name, false, false);
+                        result.put("passwordLogin", true);
+                        c.commit();
+                        reply(ex, 200, result);
                     }
                 }
                 return;
@@ -185,19 +222,31 @@ public final class UsageServer implements AutoCloseable {
                     JsonNode b=body(ex);if(!b.path("approve").isBoolean())throw new Failure(400,"请明确选择通过或拒绝");reviewPasswordReset(b.path("id").asText(),b.path("approve").asBoolean(),administrator);
                     reply(ex,200,map("ok",true));return;
                 }
-                if("/api/admin/employee-import".equals(path)&&"POST".equals(method)) {
-                    JsonNode members=body(ex).path("members");
-                    if(!members.isArray()||members.size()==0)throw new Failure(400,"请提供员工名单。");
+                if("/api/admin/employee-template".equals(path)&&"GET".equals(method)) {
+                    ex.getResponseHeaders().set("Content-Disposition","attachment; filename=employees.xlsx");
+                    send(ex,200,EmployeeWorkbook.template(),EmployeeWorkbook.CONTENT_TYPE);return;
+                }
+                if(("/api/admin/employee-import".equals(path)||"/api/admin/employee-import-excel".equals(path))&&"POST".equals(method)) {
+                    JsonNode members;
+                    if(path.endsWith("-excel")){
+                        byte[] workbook=read(ex.getRequestBody(),EmployeeWorkbook.MAX_BYTES);
+                        try{members=EmployeeWorkbook.read(workbook,json);}
+                        catch(IOException invalid){throw new Failure(400,invalid.getMessage());}
+                    }else members=body(ex).path("members");
+                    if(!members.isArray()||members.size()==0)throw new Failure(400,"名单没有员工数据，请填写后再导入。");
                     int added=0;
                     try(Connection c=connection();PreparedStatement insert=c.prepareStatement(
-                            "INSERT INTO cw_users(id,username,display_name,password_hash,admin,enabled,guest) VALUES(?,?,?,NULL,FALSE,TRUE,FALSE)")){
+                            "INSERT INTO cw_users(id,username,display_name,password_hash,admin,enabled,guest,department) VALUES(?,?,?,NULL,FALSE,TRUE,FALSE,?)")){
                         c.setAutoCommit(false);
                         for(JsonNode member:members){
                             String number=member.path("employeeNo").asText().trim().toLowerCase(Locale.ROOT);
                             String name=member.path("name").asText().trim();
-                            if(!number.matches("[a-z0-9][a-z0-9_.-]{0,63}")||name.isEmpty()||name.length()>80)throw new Failure(400,"名单包含无效工号或姓名。");
+                            String department=member.path("department").asText().trim();
+                            String location=member.has("row")?"第 "+member.path("row").asInt()+" 行：":"";
+                            if(department.length()>80)throw new Failure(400,location+"部门名称最多 80 字。");
+                            if(!number.matches("[a-z0-9][a-z0-9_.-]{0,63}")||name.isEmpty()||name.length()>80)throw new Failure(400,location+"请填写有效工号和姓名。");
                             insert.setString(1,UUID.randomUUID().toString());
-                            insert.setString(2,number);insert.setString(3,name);
+                            insert.setString(2,number);insert.setString(3,name);insert.setString(4,department);
                             try{added+=insert.executeUpdate();}catch(SQLException duplicate){if(!"23505".equals(duplicate.getSQLState()))throw duplicate;}
                         }
                         c.commit();
@@ -210,25 +259,47 @@ public final class UsageServer implements AutoCloseable {
                 }
                 if("/api/admin/user".equals(path)&&"POST".equals(method)) {
                     JsonNode b=body(ex);String id=b.path("id").asText();
+                    boolean reset=b.path("resetPassword").asBoolean();
                     String replacement=b.has("password")&&!b.path("password").asText().isEmpty()?passwordHash(b.path("password").asText()):null;
                     try(Connection c=connection()) {
                         c.setAutoCommit(false);
                         try(PreparedStatement s=c.prepareStatement("UPDATE cw_users SET enabled=? WHERE id=? AND admin=FALSE AND guest=FALSE")) {
                             s.setBoolean(1,b.path("enabled").asBoolean());s.setString(2,id);if(s.executeUpdate()!=1)throw new Failure(400,"只能调整普通账号");
                         }
-                        if(replacement!=null) {
-                            try(PreparedStatement s=c.prepareStatement("UPDATE cw_users SET password_hash=? WHERE id=?")){s.setString(1,replacement);s.setString(2,id);s.executeUpdate();}
+                        if(reset || replacement!=null) {
+                            try(PreparedStatement s=c.prepareStatement("UPDATE cw_users SET password_hash=? WHERE id=?")){s.setString(1,reset ? null : replacement);s.setString(2,id);s.executeUpdate();}
                         }
                         for(String table:Arrays.asList("cw_sessions","cw_ingest"))try(PreparedStatement s=c.prepareStatement("DELETE FROM "+table+" WHERE user_id=?")){s.setString(1,id);s.executeUpdate();}
-                        if(replacement!=null)try(PreparedStatement s=c.prepareStatement("UPDATE cw_password_requests SET status='superseded',new_hash=NULL,base_hash=NULL,reviewed=?,reviewer=? WHERE user_id=? AND status='pending'")){s.setLong(1,System.currentTimeMillis());s.setString(2,administrator);s.setString(3,id);s.executeUpdate();}
+                        if(reset || replacement!=null)try(PreparedStatement s=c.prepareStatement("UPDATE cw_password_requests SET status='superseded',new_hash=NULL,base_hash=NULL,reviewed=?,reviewer=? WHERE user_id=? AND status='pending'")){s.setLong(1,System.currentTimeMillis());s.setString(2,administrator);s.setString(3,id);s.executeUpdate();}
                         c.commit();
                     }
                     reply(ex,200,map("ok",true));return;
                 }
-                if(("/api/admin/stats".equals(path)||"/api/admin/export".equals(path))&&"GET".equals(method)) {
+                if("/api/admin/employee-delete".equals(path)&&"POST".equals(method)) {
+                    String id=body(ex).path("id").asText();
+                    try(Connection c=connection()){
+                        c.setAutoCommit(false);
+                        try(PreparedStatement s=c.prepareStatement("UPDATE cw_users SET username=NULL,enabled=FALSE WHERE id=? AND admin=FALSE AND guest=FALSE AND username IS NOT NULL")){
+                            s.setString(1,id);
+                            if(s.executeUpdate()!=1)throw new Failure(404,"员工不存在或已删除。");
+                        }
+                        for(String table:Arrays.asList("cw_sessions","cw_ingest")){
+                            try(PreparedStatement s=c.prepareStatement("DELETE FROM "+table+" WHERE user_id=?")){
+                                s.setString(1,id);s.executeUpdate();
+                            }
+                        }
+                        c.commit();
+                    }
+                    reply(ex,200,map("ok",true));return;
+                }
+                if(("/api/admin/stats".equals(path)||"/api/admin/export".equals(path)||"/api/admin/export-excel".equals(path))&&"GET".equals(method)) {
                     Map<String,String> query=query(ex);long from=day(query.get("from"),0),to=day(query.get("to"),System.currentTimeMillis()+86400000L);
                     if(query.containsKey("to"))to+=86400000L;
                     List<Map<String,Object>> users=stats(from,to);
+                    if(path.endsWith("export-excel")){
+                        ex.getResponseHeaders().set("Content-Disposition","attachment; filename=statistics.xlsx");
+                        send(ex,200,EmployeeWorkbook.statistics(users),EmployeeWorkbook.CONTENT_TYPE);return;
+                    }
                     if(path.endsWith("export")){send(ex,200,csv(users).getBytes(StandardCharsets.UTF_8),"text/csv; charset=utf-8");return;}
                     List<Map<String,Object>> features=new ArrayList<>();
                     try(Connection c=connection();PreparedStatement s=c.prepareStatement("SELECT kind,COUNT(*) AS total FROM cw_events WHERE happened>=? AND happened<? AND kind<>'heartbeat' GROUP BY kind ORDER BY total DESC")) {
@@ -249,11 +320,20 @@ public final class UsageServer implements AutoCloseable {
         if(++v[1]>20)throw new Failure(429,"尝试过于频繁，请一分钟后重试");
     }
     private Map<String,Object> credentials(String user,String display,boolean admin,boolean guest)throws Exception {
-        String token=random(), ingest=random();long now=System.currentTimeMillis();
-        try(Connection c=connection()) {
-            for(String table:Arrays.asList("cw_sessions","cw_ingest"))try(PreparedStatement s=c.prepareStatement("INSERT INTO "+table+" VALUES(?,?,?)")){
-                s.setString(1,hash("cw_sessions".equals(table)?token:ingest));s.setString(2,user);
-                s.setLong(3,now+TimeUnit.DAYS.toMillis("cw_sessions".equals(table)?1:90));s.executeUpdate();
+        try (Connection c = connection()) {
+            return credentials(c, user, display, admin, guest);
+        }
+    }
+
+    private Map<String,Object> credentials(Connection c, String user, String display, boolean admin, boolean guest) throws Exception {
+        String token = random(), ingest = random();
+        long now = System.currentTimeMillis();
+        for (String table : Arrays.asList("cw_sessions", "cw_ingest")) {
+            try (PreparedStatement s = c.prepareStatement("INSERT INTO " + table + " VALUES(?,?,?)")) {
+                s.setString(1, hash("cw_sessions".equals(table) ? token : ingest));
+                s.setString(2, user);
+                s.setLong(3, now + TimeUnit.DAYS.toMillis("cw_sessions".equals(table) ? 1 : 90));
+                s.executeUpdate();
             }
         }
         return map("token",token,"ingestToken",ingest,"userId",user,"displayName",display,"admin",admin,"guest",guest);
@@ -270,7 +350,7 @@ public final class UsageServer implements AutoCloseable {
         name=employeeNumber(name);
         if(display.trim().isEmpty())display=name;if(display.length()>80)throw new Failure(400,"显示名称过长");
         String encoded=passwordHash(password);
-        try(Connection c=connection();PreparedStatement s=c.prepareStatement("INSERT INTO cw_users VALUES(?,?,?,?,?,TRUE,FALSE)")){
+        try(Connection c=connection();PreparedStatement s=c.prepareStatement("INSERT INTO cw_users(id,username,display_name,password_hash,admin,enabled,guest) VALUES(?,?,?,?,?,TRUE,FALSE)")){
             s.setString(1,UUID.randomUUID().toString());s.setString(2,name);s.setString(3,display.trim());s.setString(4,encoded);s.setBoolean(5,admin);
             try{s.executeUpdate();}catch(SQLException e){if("23505".equals(e.getSQLState()))throw new Failure(409,"该工号已注册，请直接登录或申请重置密码");throw e;}
         }
@@ -323,9 +403,9 @@ public final class UsageServer implements AutoCloseable {
     }
     private List<Map<String,Object>> stats(long from,long to)throws Exception {
         List<Map<String,Object>> rows=new ArrayList<>();
-        String sql="SELECT u.id,u.username,u.display_name,u.enabled,u.guest,u.admin,COALESCE(SUM(e.seconds),0),MAX(e.happened),COUNT(e.event_id),SUM(CASE WHEN e.kind='coding_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='database_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='model_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='model_failed' THEN 1 ELSE 0 END) FROM cw_users u LEFT JOIN cw_events e ON u.id=e.user_id AND e.happened>=? AND e.happened<? GROUP BY u.id,u.username,u.display_name,u.enabled,u.guest,u.admin ORDER BY 7 DESC";
+        String sql="SELECT u.id,u.username,u.display_name,u.enabled,u.guest,u.admin,COALESCE(SUM(e.seconds),0),MAX(e.happened),COUNT(e.event_id),SUM(CASE WHEN e.kind='coding_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='database_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='model_request' THEN 1 ELSE 0 END),SUM(CASE WHEN e.kind='model_failed' THEN 1 ELSE 0 END),u.department FROM cw_users u LEFT JOIN cw_events e ON u.id=e.user_id AND e.happened>=? AND e.happened<? WHERE u.username IS NOT NULL OR u.guest=TRUE GROUP BY u.id,u.username,u.display_name,u.enabled,u.guest,u.admin,u.department ORDER BY 7 DESC";
         try(Connection c=connection();PreparedStatement s=c.prepareStatement(sql)){s.setLong(1,from);s.setLong(2,to);try(ResultSet r=s.executeQuery()){
-            while(r.next())rows.add(map("id",r.getString(1),"username",r.getString(2),"name",r.getString(3),"enabled",r.getBoolean(4),"guest",r.getBoolean(5),"admin",r.getBoolean(6),"activeSeconds",r.getLong(7),"lastSeen",r.getLong(8),"events",r.getLong(9),"coding",r.getLong(10),"database",r.getLong(11),"requests",r.getLong(12),"failures",r.getLong(13)));
+            while(r.next())rows.add(map("id",r.getString(1),"username",r.getString(2),"name",r.getString(3),"enabled",r.getBoolean(4),"guest",r.getBoolean(5),"admin",r.getBoolean(6),"activeSeconds",r.getLong(7),"lastSeen",r.getLong(8),"events",r.getLong(9),"coding",r.getLong(10),"database",r.getLong(11),"requests",r.getLong(12),"failures",r.getLong(13),"department",r.getString(14)));
         }}
         Map<String,Map<String,Object>> byId=new HashMap<>();for(Map<String,Object> row:rows){
             if(Boolean.TRUE.equals(row.get("guest")))row.put("name","游客");

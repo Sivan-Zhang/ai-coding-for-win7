@@ -11,6 +11,42 @@ import java.util.concurrent.TimeUnit;
 
 /** Counts complete requests, including tools and images, and never edits local source files. */
 public final class RequestContextManager {
+    public static final int AUTO_COMPACT_PERCENT = 85;
+    @FunctionalInterface public interface HistorySummarizer {
+        String summarize(String history) throws IOException;
+    }
+    private HistorySummarizer historySummarizer;
+
+    public static final class Usage {
+        public final int used, inputBudget, window, output, margin, before;
+        public final boolean exact, submitted;
+
+        private Usage(int used, int window, int output, int margin, int before, boolean exact, boolean submitted) {
+            this.used = used;
+            this.window = window;
+            this.output = output;
+            this.margin = margin;
+            this.inputBudget = window - output - margin;
+            this.before = before;
+            this.exact = exact;
+            this.submitted = submitted;
+        }
+
+        public static Usage estimate(AppConfig config, String history, String draft) {
+            int window = Math.min(config.getContextWindowTokens(), config.getModelWindowTokens());
+            int output = Math.min(config.getMaxTokens(), Math.max(256, window / 2));
+            int used = estimatedTextTokens(history) + estimatedTextTokens(draft);
+            return new Usage(used, window, output, safetyMargin(window), used, false, false);
+        }
+    }
+
+    public static int estimatedTextTokens(String text) {
+        return text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private static int safetyMargin(int window) {
+        return Math.max(128, Math.min(2048, window / 20));
+    }
     private final AppConfig config;
     private final ObjectMapper mapper = new ObjectMapper();
     private final OkHttpClient metadata = new OkHttpClient.Builder().connectTimeout(2, TimeUnit.SECONDS)
@@ -19,8 +55,11 @@ public final class RequestContextManager {
     private boolean checkedWindow, tokenizerUnavailable;
     private boolean exactCount;
     private String status = "";
+    private Usage usage;
     public RequestContextManager(AppConfig config) { this.config = config; }
     public String getStatus() { return status; }
+    public Usage getUsage() { return usage; }
+    public void setHistorySummarizer(HistorySummarizer summarizer) { historySummarizer = summarizer; }
     public boolean acceptServerWindowError(String error) {
         java.util.regex.Matcher match=java.util.regex.Pattern.compile(
                 "(?i)(?:maximum context length(?: is| of)?|max_model_len|最大上下文长度)[^0-9]{0,40}(\\d{4,8})").matcher(error);
@@ -58,14 +97,18 @@ public final class RequestContextManager {
         Map<String, Object> request = mapper.readValue(mapper.writeValueAsString(original), LinkedHashMap.class);
         int window = window(), output = safeOutputTokens(((Number)request.getOrDefault("max_tokens", config.getMaxTokens())).intValue());
         request.put("max_tokens", output);
-        int margin = Math.max(128, Math.min(2048, window / 20));
+        int margin = safetyMargin(window);
         int inputBudget = window - output - margin;
         List<Map<String, Object>> messages = (List<Map<String, Object>>)request.get("messages");
         if (messages == null || messages.isEmpty()) throw new IOException("请求缺少 messages，无法管理上下文。");
         int before = tokens(request), count = before;
         boolean compressed = false;
+        if ((long)count * 100 >= (long)inputBudget * AUTO_COMPACT_PERCENT && summarizeOldHistory(messages)) {
+            compressed = true;
+            count = tokens(request);
+        }
         // Preserve every tool call and its corresponding result. Summarize only text, never arguments.
-        for (int pass = 0; count > inputBudget * .9 && pass < 5; pass++) {
+        for (int pass = 0; (long)count * 100 >= (long)inputBudget * AUTO_COMPACT_PERCENT && pass < 5; pass++) {
             int latestUser = -1;
             for (int i = 0; i < messages.size(); i++) if ("user".equals(messages.get(i).get("role"))) latestUser = i;
             long textChars=0;
@@ -112,11 +155,69 @@ public final class RequestContextManager {
         if (count > inputBudget) throw new IOException("当前问题、系统规则或工具定义超过上下文预算；已压缩可压缩的历史与参考内容，"
                 + "但不会删改当前问题或工具参数。请提高总上下文 Token / 核对模型窗口，或分拆问题。输入"
                 + (exactCount ? " " : "估算 ") + count + "，可用 " + inputBudget + " Token。");
+        usage = new Usage(count, window, output, margin, before, exactCount, true);
         status = "上下文" + (exactCount ? "输入 " : "估算输入 ") + count + " / " + inputBudget
                 + " Token；总预算 " + window + "；输出预留 " + output
                 + (detectedWindow == null ? "（模型窗口采用手动值）" : "（已对齐服务窗口 " + detectedWindow + "）")
                 + (compressed ? "；已压缩历史/参考摘录：" + before + " → " + count : "");
         return request;
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean summarizeOldHistory(List<Map<String, Object>> messages) throws IOException {
+        if (historySummarizer == null) return false;
+        for (Map<String, Object> message : messages) {
+            if (!"user".equals(message.get("role"))) continue;
+            Object content = message.get("content");
+            if (content instanceof String) {
+                String replacement = summarizeHistorySection((String)content);
+                if (replacement != null) {
+                    message.put("content", replacement);
+                    return true;
+                }
+            } else if (content instanceof List) {
+                for (Object entry : (List<?>)content) {
+                    if (!(entry instanceof Map)) continue;
+                    Map<String, Object> part = (Map<String, Object>)entry;
+                    Object value = part.get("text");
+                    if (!(value instanceof String)) continue;
+                    String replacement = summarizeHistorySection((String)value);
+                    if (replacement != null) {
+                        part.put("text", replacement);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private String summarizeHistorySection(String content) throws IOException {
+        String heading = "项目对话滚动摘要：\n";
+        int start = content.indexOf(heading);
+        String ending = "\n\n最近对话：";
+        if (start < 0) {
+            heading = "已压缩的历史任务摘要（仅用于理解追问，不可替代上述本地状态）：\n";
+            start = content.indexOf(heading);
+            ending = "\n\n最近用户意图";
+        }
+        if (start < 0) return null;
+        int body = start + heading.length();
+        int end = content.indexOf(ending, body);
+        if (end < 0 || end - body < 900 || start > 12000) return null;
+        for (String goal : Arrays.asList("\n用户当前目标：", "\n用户目标：", "\n用户消息：", "\n用户需求：")) {
+            int position = content.indexOf(goal);
+            if (position >= 0 && position < end) return null;
+        }
+        try {
+            String summary = historySummarizer.summarize(content.substring(body, end));
+            if (summary != null && !summary.trim().isEmpty() && summary.length() < end - body) {
+                return content.substring(0, body) + summary.trim() + content.substring(end);
+            }
+        } catch (IOException ex) {
+            if (Thread.currentThread().isInterrupted()) throw ex;
+        }
+        return null;
     }
 
     private int tokens(Map<String, Object> request) throws IOException {

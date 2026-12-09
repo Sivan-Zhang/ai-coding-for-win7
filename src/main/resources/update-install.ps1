@@ -24,7 +24,7 @@ try{
  $start.EnvironmentVariables['CODEWISE_UPDATE_READY']=[string]$spec['ready']
  [void][Diagnostics.Process]::Start($start)
  Log 'New launcher started; waiting up to 240 seconds for UI readiness'
- for($i=0;$i -lt 240;$i++){if(Test-Path -LiteralPath ([string]$spec['ready'])){if(([IO.File]::ReadAllText([string]$spec['ready'])).Trim() -eq [string]$spec['build']){Log 'SUCCESS: new application confirmed ready';if(!$NoPopup){try{$popup=New-Object -ComObject WScript.Shell;[void]$popup.Popup('东安智码更新成功，已启动新版。',8,'东安智码更新',64)}catch{}};exit 0}};Start-Sleep -Seconds 1}
+ for($i=0;$i -lt 240;$i++){if(Test-Path -LiteralPath ([string]$spec['ready'])){if(([IO.File]::ReadAllText([string]$spec['ready'])).Trim() -eq [string]$spec['build']){Log 'SUCCESS: new application confirmed ready';if(!$NoPopup){try{$popup=New-Object -ComObject WScript.Shell;[void]$popup.Popup('灵犀更新成功，已启动新版。',8,'灵犀更新',64)}catch{}};exit 0}};Start-Sleep -Seconds 1}
  throw 'New UI startup was not confirmed; restored previous EXE for next launch. No running user process will be terminated.'
 }catch{
  Log ('FAILED: '+$_.Exception.Message)

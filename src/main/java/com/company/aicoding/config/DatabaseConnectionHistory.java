@@ -107,7 +107,8 @@ public final class DatabaseConnectionHistory {
                     fields.getProperty("db.type", ""), fields.getProperty("db.driverClass", ""),
                     fields.getProperty("db.driverJar", ""), fields.getProperty("db.jdbcUrl", ""));
             String host = profile.getHost();
-            return index + " · " + profile.getType() + " · " + fields.getProperty("db.username", "")
+            String remark = fields.getProperty("db.remark", "").trim();
+            return index + " · " + (remark.isEmpty() ? "" : remark + " · ") + profile.getType() + " · " + fields.getProperty("db.username", "")
                     + (host.isEmpty() ? "" : " @ " + host + ":" + profile.getPort() + "/" + profile.getTarget())
                     + " · " + fields.getProperty("db.role", "NORMAL");
         }

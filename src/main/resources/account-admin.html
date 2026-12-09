@@ -1,47 +1,117 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>东安智码 · 使用管理</title>
+<title>灵犀 · 使用管理</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#233047;font:15px system-ui,"Microsoft YaHei",sans-serif}main{max-width:1400px;margin:40px auto;padding:0 24px}h1{font-size:28px;margin-bottom:6px}.muted{color:#6b778c;font-size:13px}.card{background:white;border:1px solid #e3e8f0;border-radius:16px;padding:24px;margin:20px 0;box-shadow:0 4px 20px #23304705}input,button,select,textarea{font:inherit;padding:10px 14px;border:1px solid #d4dce9;border-radius:8px}input{max-width:100%}button{cursor:pointer;background:white;color:#30405b}button.primary{background:#2563eb;color:white;border-color:#2563eb}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row input{min-width:120px}.metrics{display:flex;gap:16px;flex-wrap:wrap}.metric{flex:1;min-width:150px}.metric strong{display:block;font-size:30px;margin-top:10px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th,td{padding:12px;border-bottom:1px solid #edf0f5}th{color:#65718a;font-size:13px}.tag{display:inline-block;border-radius:12px;padding:3px 9px;font-size:12px;background:#edf3ff;color:#245bb5}.error{color:#b42318;white-space:pre-wrap}#login{max-width:500px;margin:10vh auto}#login input{width:100%;margin:6px 0}details{margin-top:15px}summary{cursor:pointer}.features{white-space:normal;min-width:210px;max-width:340px;line-height:1.7}
-
-:root{--ink:#182738;--accent:#185840;--line:#dce6e1}
-body{background:#f1f5f3;color:var(--ink)}
-main{max-width:1600px;margin:28px auto}
-.masthead{padding:26px 30px;background:#142d26;color:#fff;border-radius:16px}
-.masthead h1{margin:0;font-size:26px}.masthead .muted{color:#c2d6cd;margin-top:6px}
-.dashboard-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
-.dashboard-nav{display:flex;flex-wrap:wrap;gap:6px;padding:4px;background:#e2ebe6;border-radius:11px}
-.dashboard-nav button{border:0;background:transparent;font-weight:600}
-.dashboard-nav button[aria-pressed=true]{color:var(--accent);background:#fff;box-shadow:0 1px 4px #142d2622}
-.card{border-color:var(--line);margin:14px 0;padding:20px}
-.card h2{font-size:18px;margin:0 0 14px}
-button.primary{background:var(--accent);border-color:var(--accent)}
-button:hover:not(:disabled){filter:brightness(.96)}
-button:focus-visible,input:focus-visible{outline:2px solid #297858;outline-offset:2px}
-.metric{border-top:3px solid #73a38c}.metric strong{font-size:24px;font-variant-numeric:tabular-nums}
-th{background:#f3f7f5}tbody tr:hover{background:#f6faf8}td button+button{margin-left:6px}
-.tag{background:#e6f2eb;color:var(--accent)}
-#pluginList>.row{padding:12px 0;border-top:1px solid var(--line);justify-content:space-between}
-[hidden]{display:none!important}
-@media(max-width:640px){main{margin:12px auto;padding:0 12px}.masthead,.card{padding:15px}.dashboard-nav button{padding:8px}}
-.required-mark{color:#bc251d;font-weight:700;margin-left:4px}
-
-#publishSoftware{display:grid;gap:16px;max-width:1060px;padding:18px;background:#f7faf8;border:1px solid var(--line);border-radius:12px}
-.software-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px}
-.software-fields>label{display:block;min-width:0;font-weight:600}
-.software-fields input,.software-fields select,.software-fields textarea{display:block;width:100%;margin-top:6px;background:#fff;color:var(--ink);font-weight:400}
-.software-fields input[type=file]{padding:6px}
-.software-fields input[type=file]::file-selector-button{border:0;border-radius:5px;background:#e6f2eb;color:var(--accent);padding:6px 8px;margin-right:7px;font:inherit;cursor:pointer}
-.software-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
-.software-auto{display:flex;align-items:center;gap:6px;margin-right:auto}
-.software-auto input{margin:0}
-.required-mark{position:relative;cursor:help;margin-left:4px}
-.required-mark:hover::after,.required-mark:focus-visible::after{content:attr(title);position:absolute;z-index:5;top:1.4em;left:0;width:210px;padding:8px 10px;border-radius:6px;background:#142d26;color:white;font-size:13px;line-height:1.5;font-weight:400;pointer-events:none}
-@media(max-width:860px){.software-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:540px){.software-fields{grid-template-columns:minmax(0,1fr)}}
+:root {
+  color-scheme: light;
+  --canvas: #eff4fa;
+  --surface: #fff;
+  --ink: #172944;
+  --muted: #526680;
+  --line: #dbe5f1;
+  --accent: #235fbc;
+  --accent-dark: #194e9f;
+  --wash: #edf4ff;
+  --radius: 16px;
+}
+*, *::before, *::after { box-sizing: border-box }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif }
+main { max-width: 1560px; margin: auto; padding: 28px 32px 48px }
+.masthead {
+  display: flex; align-items: center; gap: 16px; padding: 24px 28px;
+  color: #fff; background: linear-gradient(115deg, #142643, #224b7d);
+  border-radius: 20px; box-shadow: 0 12px 24px #183b6720;
+}
+.masthead-mark {
+  display: grid; place-items: center; flex: 0 0 46px; height: 46px;
+  border: 1px solid #ffffff40; border-radius: 13px; background: #ffffff16;
+  font-weight: 750; font-size: 20px;
+}
+h1, h2, p { margin-top: 0 }
+h1 { margin-bottom: 0; font-size: clamp(20px, 3vw, 26px); letter-spacing: .02em }
+h2 { margin-bottom: 12px; font-size: 19px }
+.muted { color: var(--muted); font-size: 13px; line-height: 1.65 }
+.muted:empty, .error:empty { display: none }
+.card {
+  min-width: 0; margin: 16px 0; padding: 22px 24px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 3px 10px #183b6708;
+}
+.card > :last-child { margin-bottom: 0 }
+.dashboard-bar {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; margin-top: 16px; padding: 9px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.dashboard-nav { display: flex; flex-wrap: wrap; gap: 4px }
+.dashboard-nav button { border-color: transparent; font-weight: 650 }
+.dashboard-nav button[aria-pressed=true] { color: var(--accent-dark); background: var(--wash); border-color: #d6e6fd }
+#logout { color: var(--muted); white-space: nowrap }
+input, select, textarea, button {
+  min-width: 0; max-width: 100%; padding: 9px 12px; font: inherit;
+  color: inherit; background: var(--surface); border: 1px solid #cbd9e9; border-radius: 9px;
+}
+button { cursor: pointer; min-height: 38px; transition: background-color .16s ease, border-color .16s ease, transform .16s ease }
+button:hover:not(:disabled) { background: var(--wash); border-color: #aac4e5 }
+button:active:not(:disabled) { transform: translateY(1px) }
+button.primary { background: var(--accent); color: white; border-color: var(--accent); font-weight: 650 }
+button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark) }
+button:disabled { opacity: .55; cursor: wait }
+:where(button, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+input[type=checkbox] { accent-color: var(--accent) }
+input[type=file] { padding: 6px; width: 100% }
+input[type=file]::file-selector-button {
+  border: 0; border-radius: 5px; background: var(--wash); color: var(--accent-dark);
+  padding: 6px 10px; margin-right: 8px; font: inherit; cursor: pointer;
+}
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.filters label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin: 16px 0 }
+.metric { margin: 0; padding: 16px 18px; border-top: 3px solid #759fdd }
+.metric strong { display: block; margin-top: 5px; font-size: 25px; font-variant-numeric: tabular-nums }
+.scroll { overflow: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 10px }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: left }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line) }
+th { background: #f1f6fd; color: #405774; font-size: 13px }
+tbody tr:last-child td { border-bottom: 0 }
+tbody tr:hover { background: #f5f9ff }
+td button + button { margin-left: 6px }
+.features { white-space: normal; min-width: 185px; max-width: 340px }
+.tag { display: inline-block; border-radius: 20px; padding: 3px 9px; background: var(--wash); color: var(--accent-dark); font-size: 12px }
+.error { color: #a42620; white-space: pre-wrap; overflow-wrap: anywhere }
+#login { max-width: 435px; margin: clamp(32px, 10vh, 100px) auto; padding: 28px }
+#login label, .form-grid label { display: grid; gap: 6px; min-width: 0; font-weight: 600 }
+#login label { margin-bottom: 12px }
+#login input, #login button { width: 100% }
+#login h2 { margin-bottom: 18px }
+.form-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  align-items: start; padding: 16px; background: #f7faff; border: 1px solid var(--line); border-radius: 12px;
+}
+.form-grid input, .form-grid textarea { width: 100%; font-weight: 400 }
+.form-grid textarea { resize: vertical }
+.form-actions { grid-column: 1 / -1 }
+.form-feedback { margin: 12px 0 0; overflow-wrap: anywhere }
+#updateCurrent:not(:empty) { padding: 9px 12px; border-radius: 8px; background: var(--wash); color: var(--accent-dark) }
+#pluginList > .row { justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line) }
+#pluginList > .row > span { min-width: 0; overflow-wrap: anywhere }
+details { margin-top: 12px }
+summary { cursor: pointer }
+[hidden] { display: none !important }
+[data-page]:not([hidden]), #dashboard:not([hidden]) { animation: page-enter .2s ease-out both }
+@keyframes page-enter { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: translateY(0) } }
+@media (max-width: 700px) {
+  main { padding: 14px 12px 28px }
+  .masthead, .card { padding: 16px }
+  .dashboard-bar { position: static; flex-wrap: wrap }
+  .dashboard-nav button, #logout { padding: 7px 9px }
+  .form-grid { grid-template-columns: 1fr }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}
 </style>
-<main><header class="masthead"><h1>东安智码管理后台</h1><div class="muted">管理使用统计、账号、客户端更新和内网软件。</div></header>
-<section id="login" class="card"><h2>管理员登录</h2><input id="username" autocomplete="username" value="admin" placeholder="账号"><input id="password" autocomplete="current-password" type="password" placeholder="密码"><p id="loginError" class="error"></p><button id="loginButton" class="primary">登录后台</button></section>
+<main><header class="masthead"><span class="masthead-mark" aria-hidden="true">智</span><h1>灵犀管理后台</h1></header>
+<section id="login" class="card"><h2>管理员登录</h2><label>账号<input id="username" autocomplete="username" value="admin"></label><label>密码<input id="password" autocomplete="current-password" type="password"></label><p id="loginError" class="error"></p><button id="loginButton" class="primary">登录后台</button></section>
 <div id="dashboard" hidden>
 <div class="dashboard-bar"><nav class="dashboard-nav" aria-label="管理功能">
 <button type="button" aria-pressed="true" data-tab="overview" onclick="selectPage(this)">使用概览</button>
@@ -50,30 +120,30 @@ th{background:#f3f7f5}tbody tr:hover{background:#f6faf8}td button+button{margin-
 <button type="button" aria-pressed="false" data-tab="software" onclick="selectPage(this)">软件市场</button>
 </nav><button id="logout">退出登录</button></div>
 <p id="error" class="error" role="alert"></p>
-<section class="card row" data-page="overview users"><label>开始日期（UTC） <input id="from" type="date"></label><label>结束日期（UTC） <input id="to" type="date"></label><button id="refresh" class="primary">刷新统计</button><button id="export">导出 CSV</button><span id="status" class="muted"></span></section>
+<section class="card row filters" data-page="overview users"><label>开始日期（UTC） <input id="from" type="date"></label><label>结束日期（UTC） <input id="to" type="date"></label><button id="refresh" class="primary">刷新统计</button><button id="export">导出 Excel</button><span id="status" class="muted"></span></section>
 <div id="metrics" class="metrics" data-page="overview"></div>
-<section class="card" data-page="users" hidden><h2>用户与游客</h2><div class="row"><input id="search" placeholder="搜索账号 / 名称"><label><input id="guests" type="checkbox" checked>显示游客汇总</label></div><div class="scroll"><table><thead><tr><th>账号 / 名称</th><th>状态</th><th>总有效时长</th><th>智码时长</th><th>数据库时长</th><th>办公时长</th><th>最近活跃</th><th>智码 / 数据库</th><th>模型请求 / HTTP失败</th><th>常用功能</th><th>操作</th></tr></thead><tbody id="users"></tbody></table></div>
+<section class="card" data-page="users" hidden><h2>员工与使用记录</h2><div class="row"><input id="search" aria-label="搜索员工" placeholder="搜索工号、姓名或部门"><label>部门 <select id="departmentFilter"><option value="">全部部门</option></select></label><label>状态 <select id="employeeState"><option value="">全部状态</option><option value="enabled">启用</option><option value="disabled">停用</option></select></label><label>排序 <select id="employeeSort"><option value="name">姓名 A–Z</option><option value="name-desc">姓名 Z–A</option><option value="number">工号</option><option value="activity" selected>使用时长</option></select></label><span id="employeeCount" class="muted" role="status"></span><label><input id="guests" type="checkbox" checked>显示游客汇总</label></div><div class="scroll"><table><thead><tr><th>工号</th><th>姓名</th><th>部门</th><th>状态</th><th>总有效时长</th><th>智码时长</th><th>数据库时长</th><th>办公时长</th><th>最近活跃</th><th>智码 / 数据库</th><th>模型请求 / HTTP失败</th><th>常用功能</th><th>操作</th></tr></thead><tbody id="users"></tbody></table></div>
 <p class="muted">前台且最近两分钟有键鼠活动才累计有效时长；最近一分钟收到活动记录视为近期在线。离线补传不代表此刻在线。日期按 UTC 筛选。总时长含项目页等其他页面；旧版未记录模式的时长仅计入总时长。游客在此合并显示，CSV 仍保留各游客会话的统计记录。智码 / 数据库为提问次数，模型请求包含工具循环中的各次调用。</p></section>
-<section class="card" data-page="users" hidden><h2>密码重置申请</h2><p class="muted">请通过单位认可的渠道核验申请人身份后再批准，知道工号不代表本人。审批有效期24小时，批准后旧凭证失效；不会向管理员展示申请的新密码。最近200条，待审核优先。</p><div class="scroll"><table><thead><tr><th>姓名</th><th>工号</th><th>申请时间</th><th>状态</th><th>操作</th></tr></thead><tbody id="resetRequests"></tbody></table></div></section>
-<section class="card" data-page="updates" hidden><h2>客户端版本发布</h2><p class="muted">上传发布工具生成的签名清单 latest.json 和对应 EXE。服务器校验发布签名与文件，不接受未签名安装包；首次部署需要先升级本后台。私钥只由发布人员离线保管。</p><p id="updateCurrent" class="muted"></p><form id="publishUpdate" class="row"><label>签名清单 <input id="updateManifest" type="file" accept=".json" required></label><label>客户端 <input id="updateExe" type="file" accept=".exe" required></label><button id="publishButton" class="primary">上传并发布</button></form><p id="publishState" class="muted"></p></section>
+<section class="card" data-page="updates" hidden><h2>客户端版本发布</h2><p class="muted">上传发布工具生成的签名清单 latest.json 和对应 EXE。服务器校验发布签名与文件，不接受未签名安装包；首次部署需要先升级本后台。私钥只由发布人员离线保管。</p><p id="updateCurrent" class="muted"></p><form id="publishUpdate" class="form-grid"><label>签名清单 <input id="updateManifest" type="file" accept=".json" required></label><label>客户端 <input id="updateExe" type="file" accept=".exe" required></label><div class="row form-actions"><button id="publishButton" class="primary">上传并发布</button></div></form><p id="publishState" class="muted form-feedback" role="status"></p></section>
 <section class="card" data-page="overview"><h2>功能使用汇总</h2><div id="features" class="row"></div></section>
-<section class="card" data-page="users" hidden><h2>员工名单</h2><form id="create" class="row">
-<input id="employeeFile" type="file" accept=".csv,.tsv,.txt">
-<textarea id="employees" rows="3" placeholder="每行填写 工号,姓名。可填写一人或多人。"></textarea>
-<button class="primary">添加 / 导入</button></form>
+<section class="card" data-page="users" hidden><h2>员工名单</h2><form id="create" class="form-grid">
+<label>导入 Excel 名单<input id="employeeFile" type="file" accept=".xlsx"></label>
+<label>手动添加<textarea id="employees" rows="2" placeholder="每行填写 工号,姓名,部门（选填）"></textarea></label>
+<div class="row form-actions"><button class="primary">添加 / 导入</button><button id="employeeTemplate" type="button">下载导入模板</button></div></form>
 <p id="employeeStatus" class="muted" role="status">重复工号会跳过，现有账号和数据保留。</p></section>
 <section class="card" data-page="software" hidden>
 <h2>内网软件市场</h2>
 <p class="muted">选择 EXE 安装包上传，员工可在客户端下载。</p>
-<form id="publishSoftware" class="row">
+<form id="publishSoftware" class="form-grid">
 <label>安装包 <input type="file" id="pluginPackage" accept=".exe" required></label>
 <label>软件用途（选填） <input name="purpose" maxlength="300"></label>
-<button id="pluginUpload" class="primary">上传并发布</button><button type="button" id="pluginRefresh">刷新</button>
+<div class="row form-actions"><button id="pluginUpload" class="primary">上传并发布</button><button type="button" id="pluginRefresh">刷新列表</button></div>
 </form>
-<p id="pluginStatus" class="muted" role="status"></p><div id="pluginList"></div></section>
+<p id="pluginStatus" class="muted form-feedback" role="status"></p><div id="pluginList"></div></section>
 </div></main>
 <script>
-let token='',data={users:[],features:[]};
+const adminSessionKey='codewise.admin.session';
+let token=sessionStorage.getItem(adminSessionKey)||'',data={users:[],features:[]};
 function selectPage(button){
  for(const tab of document.querySelectorAll('[data-tab]'))tab.setAttribute('aria-pressed',String(tab===button));
  for(const panel of document.querySelectorAll('[data-page]'))panel.hidden=!panel.dataset.page.split(' ').includes(button.dataset.tab);
@@ -100,37 +170,118 @@ async function api(path,body){
  let r;try{r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Error('无法连接后台，或请求被浏览器/网关拦截。请刷新页面后重新登录；仍失败请检查服务器连接。');}
  let text=await r.text(),v;try{v=JSON.parse(text);}catch(e){throw Error('后台响应格式异常（HTTP '+r.status+'），请检查代理或后台服务。');}
- if(!r.ok){if(r.status===401){token='';$('dashboard').hidden=true;$('login').hidden=false;$('loginError').textContent='登录已过期，请重新登录。';}throw Error(v.error||('请求失败，HTTP '+r.status));}return v;
+ if(!r.ok){if(r.status===401){token='';sessionStorage.removeItem(adminSessionKey);$('dashboard').hidden=true;$('login').hidden=false;$('loginError').textContent='登录已过期，请重新登录。';}throw Error(v.error||('请求失败，HTTP '+r.status));}return v;
 }
 function params(){return '?from='+$('from').value+'&to='+$('to').value;}
 function cell(row,text){let td=document.createElement('td');td.textContent=text;row.append(td);return td;}
 function duration(s){return Math.floor(s/3600)+'小时 '+Math.floor(s%3600/60)+'分 '+s%60+'秒';}
-function render(){let list=usersWithGuestSummary(data.users).filter(u=>($('guests').checked||!u.guest)&&((u.username||'')+u.name).toLowerCase().includes($('search').value.toLowerCase()));$('users').replaceChildren();for(const u of list){let tr=document.createElement('tr');cell(tr,u.guest?('游客汇总（'+u.guestCount+' 个会话）'):(u.username||'')+' / '+u.name);cell(tr,u.guest?'游客':u.admin?'管理员':u.enabled?'启用':'停用');cell(tr,duration(u.activeSeconds));cell(tr,duration(u.codingSeconds||0));cell(tr,duration(u.databaseSeconds||0));cell(tr,duration(u.officeSeconds||0));cell(tr,u.lastSeen?new Date(u.lastSeen).toLocaleString()+(Date.now()-u.lastSeen<60000?' · 近期在线':''):'暂无活动');cell(tr,u.coding+' / '+u.database);cell(tr,u.requests+' / '+u.failures);cell(tr,(u.features||[]).map(f=>(names[f.kind]||f.kind)+' '+f.count+'次').join('；')).className='features';let td=cell(tr,'');if(!u.admin&&!u.guest){let toggle=document.createElement('button');toggle.textContent=u.enabled?'停用':'启用';toggle.onclick=()=>update(u,{enabled:!u.enabled});td.append(toggle);let reset=document.createElement('button');reset.textContent='重置密码';reset.onclick=()=>{let p=prompt('输入新密码（至少8位，不会显示原密码）');if(p!==null)update(u,{enabled:u.enabled,password:p});};td.append(reset);}$('users').append(tr);}
+const employeeNameOrder=new Intl.Collator('zh-CN-u-co-pinyin',{numeric:true});
+function render(){
+ const department=$('departmentFilter'),previous=department.value;
+ department.replaceChildren();
+ department.add(new Option('全部部门',''));
+ for(const name of [...new Set(data.users.map(u=>u.department).filter(Boolean))].sort(employeeNameOrder.compare)){
+  department.add(new Option(name,name));
+ }
+ department.value=[...department.options].some(option=>option.value===previous)?previous:'';
+ const query=$('search').value.trim().toLowerCase(),state=$('employeeState').value,sort=$('employeeSort').value;
+ const list=usersWithGuestSummary(data.users).filter(u=>($('guests').checked||!u.guest)
+  &&(!department.value||u.department===department.value)
+  &&(!state||!u.guest&&!u.admin&&u.enabled===(state==='enabled'))
+  &&[u.username,u.name,u.department].some(value=>String(value||'').toLowerCase().includes(query)));
+ list.sort((a,b)=>{
+  const group=Number(Boolean(a.guest||a.admin))-Number(Boolean(b.guest||b.admin));
+  if(group)return group;
+  if(sort==='activity')return (b.activeSeconds||0)-(a.activeSeconds||0)||employeeNameOrder.compare(a.name||'',b.name||'')||employeeNameOrder.compare(a.username||'',b.username||'');
+  if(sort==='number')return employeeNameOrder.compare(a.username||'',b.username||'');
+  return (sort==='name-desc'?-1:1)*employeeNameOrder.compare(a.name||'',b.name||'')||employeeNameOrder.compare(a.username||'',b.username||'');
+ });
+ $('employeeCount').textContent=list.filter(u=>!u.guest&&!u.admin).length+' 名员工';
+ const rows=$('users');rows.replaceChildren();
+ if(!list.length){const tr=document.createElement('tr');cell(tr,'没有匹配的记录').colSpan=13;rows.append(tr);}
+ for(const u of list){
+  const tr=document.createElement('tr');
+  cell(tr,u.username||'—');
+  cell(tr,u.guest?'游客汇总（'+u.guestCount+' 个会话）':u.name);
+  cell(tr,u.department||'—');
+  cell(tr,u.guest?'游客':u.admin?'管理员':u.enabled?'启用':'停用');
+  for(const seconds of [u.activeSeconds,u.codingSeconds,u.databaseSeconds,u.officeSeconds])cell(tr,duration(seconds||0));
+  cell(tr,u.lastSeen?new Date(u.lastSeen).toLocaleString()+(Date.now()-u.lastSeen<60000?' · 近期在线':''):'暂无活动');
+  cell(tr,u.coding+' / '+u.database);cell(tr,u.requests+' / '+u.failures);
+  cell(tr,(u.features||[]).map(f=>(names[f.kind]||f.kind)+' '+f.count+'次').join('；')).className='features';
+  const actions=cell(tr,'');
+  if(!u.admin&&!u.guest){
+   const toggle=document.createElement('button');toggle.textContent=u.enabled?'停用':'启用';
+   toggle.onclick=()=>update(u,{enabled:!u.enabled});actions.append(toggle);
+   const reset=document.createElement('button');reset.textContent='重置密码';
+   reset.onclick=()=>update(u,{enabled:u.enabled,resetPassword:true});actions.append(reset);
+   const remove=document.createElement('button');remove.textContent='删除';
+   remove.onclick=async()=>{if(!confirm('删除员工 '+u.username+' / '+u.name+'？该工号可重新添加，原统计仍归旧账号。'))return;try{await api('/api/admin/employee-delete',{id:u.id});await refreshStats();}catch(error){$('error').textContent=error.message;}};
+   actions.append(remove);
+  }
+  rows.append(tr);
+ }
 $('metrics').replaceChildren();for(const [title,value] of [['普通账号',data.users.filter(u=>!u.guest&&!u.admin).length],['游客会话',data.users.filter(u=>u.guest).length],['有效使用',duration(data.users.reduce((s,u)=>s+u.activeSeconds,0))],['模型HTTP请求',data.users.reduce((s,u)=>s+u.requests,0)]]){let c=document.createElement('div');c.className='card metric';c.textContent=title;let strong=document.createElement('strong');strong.textContent=value;c.append(strong);$('metrics').append(c);}$('features').replaceChildren();for(const f of data.features){let s=document.createElement('span');s.className='tag';s.textContent=(names[f.kind]||f.kind)+' · '+f.count;$('features').append(s);}}
-async function refresh(){try{data=await api('/api/admin/stats'+params());render();await loadResets();await loadPlugins();try{let published=await api('/api/admin/updates/current');$('updateCurrent').textContent=published.release?'当前发布：'+published.release.version+' · 构建 '+published.release.build:'尚未发布客户端版本';}catch(e){$('updateCurrent').textContent='版本发布状态暂不可用';}$('error').textContent='';$('status').textContent='更新于 '+new Date().toLocaleTimeString();}catch(e){$('error').textContent=e.message;}}
-async function loadResets(){let result=await api('/api/admin/password-resets');$('resetRequests').replaceChildren();let labels={pending:'待审核',approved:'已通过',rejected:'已拒绝',expired:'已过期',superseded:'已失效'};for(const r of result.requests){let tr=document.createElement('tr');cell(tr,r.name);cell(tr,r.employeeNo);cell(tr,new Date(r.created).toLocaleString());cell(tr,labels[r.status]||r.status);let td=cell(tr,'');if(r.status==='pending'){for(const approve of [true,false]){let b=document.createElement('button');b.textContent=approve?'核验后通过':'拒绝';b.className=approve?'primary':'';b.onclick=async()=>{if(!confirm(approve?'确认已线下核验 '+r.name+'（工号 '+r.employeeNo+'）的身份？通过后密码将改为申请人填写的新密码，旧凭证失效。':'确认拒绝此密码重置申请？'))return;b.disabled=true;try{await api('/api/admin/password-reset-review',{id:r.id,approve});await refresh();}catch(e){$('error').textContent=e.message;b.disabled=false;}};td.append(b);}}$('resetRequests').append(tr);}if(!result.requests.length){let tr=document.createElement('tr');cell(tr,'暂无重置申请');$('resetRequests').append(tr);}}
+async function refreshStats(){
+ const button=$('refresh'),status=$('status');
+ if(button.disabled)return;
+ button.disabled=true;button.textContent='正在刷新…';status.textContent='正在读取统计数据…';
+ try{
+  data=await api('/api/admin/stats'+params());render();
+  $('error').textContent='';status.textContent='更新于 '+new Date().toLocaleTimeString();
+ }catch(error){$('error').textContent=error.message;status.textContent='刷新失败';}
+ finally{button.disabled=false;button.textContent='刷新统计';}
+}
+async function refresh(){
+ await refreshStats();
+ if(!token)return;
+ await loadPlugins();
+ try{
+  const published=await api('/api/admin/updates/current');
+  $('updateCurrent').textContent=published.release?'当前发布：'+published.release.version+' · 构建 '+published.release.build:'尚未发布客户端版本';
+ }catch(error){$('updateCurrent').textContent='版本发布状态暂不可用';}
+}
 async function update(u,changes){if(!confirm('确认修改账号 '+u.username+'？已有凭证将失效。'))return;try{await api('/api/admin/user',{id:u.id,...changes});await refresh();}catch(e){$('error').textContent=e.message;}}
-$('loginButton').onclick=async()=>{let b=$('loginButton');b.disabled=true;try{let v=await api('/api/login',{username:$('username').value,password:$('password').value});if(!v.admin)throw Error('需要管理员账号');token=v.token;$('password').value='';$('login').hidden=true;$('dashboard').hidden=false;await refresh();}catch(e){$('loginError').textContent=e.message;}finally{b.disabled=false;}};
-$('refresh').onclick=refresh;$('search').oninput=render;$('guests').onchange=render;
+$('loginButton').onclick=async()=>{let b=$('loginButton');b.disabled=true;try{let v=await api('/api/login',{username:$('username').value,password:$('password').value});if(!v.admin)throw Error('需要管理员账号');token=v.token;sessionStorage.setItem(adminSessionKey,token);$('password').value='';$('login').hidden=true;$('dashboard').hidden=false;await refresh();}catch(e){$('loginError').textContent=e.message;}finally{b.disabled=false;}};
+$('refresh').onclick=refreshStats;$('search').oninput=render;for(const id of ['guests','departmentFilter','employeeState','employeeSort'])$(id).onchange=render;
+$('employeeTemplate').onclick=async()=>{
+ try{
+  const response=await fetch('/api/admin/employee-template',{headers:{Authorization:'Bearer '+token}});
+  if(!response.ok)throw Error('模板下载失败，请确认后台已升级并重新登录。');
+  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+  link.href=url;link.download='灵犀员工导入模板.xlsx';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(error){$('employeeStatus').textContent=error.message;}
+};
 $('create').onsubmit=async event=>{
  event.preventDefault();
  const file=$('employeeFile').files[0],output=$('employeeStatus');
  try{
-  if(file&&file.size>256*1024)throw Error('名单文件过大，请分批导入。');
-  const source=file?await readFile(file):$('employees').value;
+  let result;
+  if(file){
+   if(!/\.xlsx$/i.test(file.name)||file.size>4*1024*1024)throw Error('请选择 4 MiB 以内的 .xlsx 文件。');
+   const response=await fetch('/api/admin/employee-import-excel',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'},body:file
+   });
+   result=await response.json();
+   if(!response.ok)throw Error(result.error||'Excel 导入失败');
+  }else{
+  const source=$('employees').value;
   const members=source.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim()).map(line=>{
-   const match=line.match(/^\s*"?([^",\t]+)"?\s*[,\t]\s*"?([^",\t]+)"?\s*$/);
-   if(!match)throw Error('名单格式为每行一个工号和姓名，用逗号或制表符分隔。');
-   return {employeeNo:match[1].trim(),name:match[2].trim()};
+   const separator=line.includes('\t')?'\t':',';
+   const fields=line.split(separator).map(value=>value.trim().replace(/^"([^"]*)"$/,'$1'));
+   if(fields.length<2||fields.length>3||!fields[0]||!fields[1]||fields.some(value=>value.includes('"')))throw Error('每行填写工号、姓名及可选部门，用逗号或制表符分隔。');
+   return {employeeNo:fields[0],name:fields[1],department:fields[2]||''};
   });
   if(members.length&&members[0].employeeNo==='工号')members.shift();
-  const result=await api('/api/admin/employee-import',{members});
+  result=await api('/api/admin/employee-import',{members});
+  }
   event.target.reset();await refresh();output.textContent='新增 '+result.added+' 人，跳过 '+result.skipped+' 人。';
  }catch(error){output.textContent=error.message;}
 };
 
-$('export').onclick=async()=>{try{let r=await fetch('/api/admin/export'+params(),{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('导出失败，请重新登录');let url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='东安智码使用统计.csv';a.click();URL.revokeObjectURL(url);}catch(e){$('error').textContent=e.message;}};
-$('logout').onclick=async()=>{try{await api('/api/logout',{});}catch(e){}token='';$('dashboard').hidden=true;$('login').hidden=false;};
+$('export').onclick=async()=>{try{let r=await fetch('/api/admin/export-excel'+params(),{headers:{Authorization:'Bearer '+token}});if(!r.ok)throw Error('导出失败，请重新登录');let url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='灵犀使用统计.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('error').textContent=e.message;}};
+$('logout').onclick=async()=>{try{await api('/api/logout',{});}catch(e){}token='';sessionStorage.removeItem(adminSessionKey);$('dashboard').hidden=true;$('login').hidden=false;};
 function readFile(file,buffer=false){return new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('无法读取所选文件，请重新选择本地文件后重试。'));if(buffer)reader.readAsArrayBuffer(file);else reader.readAsText(file,'UTF-8');});}
 function uploadRelease(manifest,exe){return new Promise((resolve,reject)=>{
  let xhr=new XMLHttpRequest(),sent=0,total=manifest.size+exe.size;
@@ -139,7 +290,7 @@ function uploadRelease(manifest,exe){return new Promise((resolve,reject)=>{
  xhr.upload.onprogress=e=>{sent=e.loaded;let count=e.lengthComputable?e.total:total;$('publishState').textContent='正在上传 '+(sent/1048576).toFixed(1)+' / '+(count/1048576).toFixed(1)+' MiB（'+Math.min(100,Math.floor(sent/count*100))+'%）';};
  xhr.upload.onload=()=>{$('publishState').textContent='上传完成，正在服务器验签和校验，请稍候…';};
  xhr.onload=()=>{let result;try{result=JSON.parse(xhr.responseText);}catch(e){reject(Error('上传响应不是JSON（HTTP '+xhr.status+'）。若为413，请调整反向代理上传大小限制。'));return;}
-  if(xhr.status>=200&&xhr.status<300)resolve(result);else{if(xhr.status===401){token='';$('dashboard').hidden=true;$('login').hidden=false;$('loginError').textContent='登录已过期，请重新登录后发布。';}reject(Error(result.error||('发布失败，HTTP '+xhr.status)));}};
+  if(xhr.status>=200&&xhr.status<300)resolve(result);else{if(xhr.status===401){token='';sessionStorage.removeItem(adminSessionKey);$('dashboard').hidden=true;$('login').hidden=false;$('loginError').textContent='登录已过期，请重新登录后发布。';}reject(Error(result.error||('发布失败，HTTP '+xhr.status)));}};
  xhr.onerror=()=>{let e=Error('上传连接中断，已发送 '+(sent/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MiB。可能是后台断开或浏览器/网关拦截，请检查后台日志。');e.uploadNetwork=true;reject(e);};
  xhr.ontimeout=()=>reject(Error('上传等待超时，请检查网络和后台服务。'));xhr.onabort=()=>reject(Error('上传已取消。'));
  xhr.send(new Blob([manifest,exe]));
@@ -176,4 +327,5 @@ $('publishSoftware').onsubmit=async event=>{
  }catch(error){$('pluginStatus').textContent=error.message;}
  finally{button.disabled=false;}
 };
+if(token){$('login').hidden=true;$('dashboard').hidden=false;refresh();}
 </script></html>

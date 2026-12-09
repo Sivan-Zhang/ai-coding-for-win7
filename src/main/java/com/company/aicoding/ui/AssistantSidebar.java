@@ -6,8 +6,8 @@ final class AssistantSidebar extends JPanel {
  private final ProjectStore store;private final BiConsumer<ProjectRecord,ConversationRecord> open;private final Consumer<ProjectRecord> create;private final BooleanSupplier busy;
  private final DefaultListModel<Row> model=new DefaultListModel<>();private final JList<Row> list=new JList<Row>(model){public boolean getScrollableTracksViewportWidth(){return true;}};private static final Set<String> collapsed=new HashSet<>(),all=new HashSet<>();private static String selectedProjectId="";private static int navigationScrollY;private String selectedId="",signature="";private int hover=-1;private javax.swing.Timer timer;
  private String workspaceMode="coding";
- void setWorkspaceMode(String mode){workspaceMode=mode;refresh(true);}
- private java.util.List<ConversationRecord> modeChats(String id){return store.loadConversations(id);}
+ void setWorkspaceMode(String mode){if(!workspaceMode.equals(mode)){workspaceMode=mode;refresh(true);}}
+ private java.util.List<ConversationRecord> modeChats(String id){return store.loadStartedConversations(id);}
  private static final class Row{ProjectRecord project;ConversationRecord chat;int count;boolean more,recent;String section;Row(ProjectRecord p,ConversationRecord c,int n,boolean m){project=p;chat=c;count=n;more=m;}}
  AssistantSidebar(ProjectStore store,Runnable newChat,Runnable newProject,Runnable knowledge,BiConsumer<ProjectRecord,ConversationRecord> open,Consumer<ProjectRecord> create,BooleanSupplier busy){this(store,newChat,newProject,knowledge,()->{},open,create,busy);}
  AssistantSidebar(ProjectStore store,Runnable newChat,Runnable newProject,Runnable knowledge,Runnable recent,BiConsumer<ProjectRecord,ConversationRecord> open,Consumer<ProjectRecord> create,BooleanSupplier busy){
@@ -50,8 +50,47 @@ final class AssistantSidebar extends JPanel {
  }
  private JButton action(String title,String icon,Runnable run){JButton b=new JButton(title,new SidebarIcon(title.contains("近期文档")?3:title.contains("项目")?1:title.contains("知识")?2:0));b.setHorizontalAlignment(SwingConstants.LEFT);b.setIconTextGap(12);b.setMargin(new Insets(6,12,6,8));b.setFont(b.getFont().deriveFont(Font.PLAIN,b.getFont().getSize2D()+1f));b.setBorderPainted(false);b.setContentAreaFilled(false);b.setFocusPainted(false);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.addActionListener(e->run.run());return b;}
  private int at(Point p){int i=list.locationToIndex(p);return i>=0&&list.getCellBounds(i,i).contains(p)?i:-1;}
- void selected(String id){selectedId=id==null?"":id;refresh(true);}
- void refresh(boolean force){List<ProjectRecord> projects=store.loadProjects();Map<String,List<ConversationRecord>> chats=new HashMap<>();StringBuilder sig=new StringBuilder();for(ProjectRecord p:projects){List<ConversationRecord> c=modeChats(p.getId());chats.put(p.getId(),c);sig.append(p.getId()).append(p.getName());for(ConversationRecord r:c)sig.append(r.getId()).append(r.getTitle()).append(r.getUpdatedAt());}for(ConversationRecord r:chats.values().stream().collect(java.util.stream.Collectors.toList()).stream().flatMap(java.util.Collection::stream).collect(java.util.stream.Collectors.toList()))sig.append(MainFrame.conversationUnread(r.getId())).append(MainFrame.conversationRunning(r.getId()));if(!force&&signature.equals(sig.toString()))return;signature=sig.toString();Point position=new Point(0,navigationScrollY);model.clear();if("office".equals(workspaceMode)){Row heading=new Row(null,null,0,false);heading.section="近期对话";model.addElement(heading);List<Row> recent=new ArrayList<Row>();for(ProjectRecord project:projects)for(ConversationRecord chat:chats.get(project.getId())){Row row=new Row(project,chat,0,false);row.recent=true;recent.add(row);}recent.sort((a,b)->{int time=Long.compare(b.chat.getUpdatedAt(),a.chat.getUpdatedAt());return time!=0?time:a.chat.getId().compareTo(b.chat.getId());});for(int index=0;index<Math.min(6,recent.size());index++)model.addElement(recent.get(index));if(recent.isEmpty()){Row empty=new Row(null,null,0,false);empty.section="暂无对话，点击上方新建";model.addElement(empty);}Row groups=new Row(null,null,0,false);groups.section="按项目查看";model.addElement(groups);}for(ProjectRecord p:projects){List<ConversationRecord> c=chats.get(p.getId());model.addElement(new Row(p,null,c.size(),false));if(collapsed.contains(p.getId()))continue;int max=all.contains(p.getId())?c.size():Math.min(5,c.size());for(int i=0;i<max;i++)model.addElement(new Row(p,c.get(i),0,false));if(c.size()>5)model.addElement(new Row(p,null,c.size()-5,true));}if(position!=null){final Point saved=position;SwingUtilities.invokeLater(()->{if(list.getParent() instanceof JViewport)((JViewport)list.getParent()).setViewPosition(new Point(0,Math.min(saved.y,Math.max(0,list.getHeight()-list.getParent().getHeight()))));});}}
+ void selected(String id){selectedId=id==null?"":id;list.repaint();}
+ private SwingWorker<Map<ProjectRecord, List<ConversationRecord>>, Void> refreshWorker;
+ private boolean refreshQueued;
+
+ void refresh(boolean force) {
+  if (refreshWorker != null) {
+   refreshQueued |= force;
+   return;
+  }
+  refreshWorker = new SwingWorker<Map<ProjectRecord, List<ConversationRecord>>, Void>() {
+   @Override protected Map<ProjectRecord, List<ConversationRecord>> doInBackground() {
+    Map<ProjectRecord, List<ConversationRecord>> snapshot = new LinkedHashMap<>();
+    for (ProjectRecord project : store.loadProjects()) snapshot.put(project, modeChats(project.getId()));
+    return snapshot;
+   }
+   @Override protected void done() {
+    try {
+     if (!isCancelled()) applySnapshot(get(), force);
+    } catch (java.util.concurrent.ExecutionException failure) {
+     java.util.logging.Logger.getLogger(AssistantSidebar.class.getName()).fine("读取侧栏对话列表失败");
+    } catch (InterruptedException interrupted) {
+     Thread.currentThread().interrupt();
+    } finally {
+     refreshWorker = null;
+     if (refreshQueued) {
+      refreshQueued = false;
+      refresh(true);
+     }
+    }
+   }
+  };
+  refreshWorker.execute();
+ }
+
+ private void applySnapshot(Map<ProjectRecord, List<ConversationRecord>> snapshot, boolean force) {
+  List<ProjectRecord> projects = new ArrayList<>(snapshot.keySet());
+  Map<String, List<ConversationRecord>> chats = new HashMap<>();
+  for (Map.Entry<ProjectRecord, List<ConversationRecord>> entry : snapshot.entrySet()) {
+   chats.put(entry.getKey().getId(), entry.getValue());
+  }
+  StringBuilder sig=new StringBuilder();for(ProjectRecord p:projects){List<ConversationRecord> c=chats.get(p.getId());sig.append(p.getId()).append(p.getName());for(ConversationRecord r:c)sig.append(r.getId()).append(r.getTitle()).append(r.getUpdatedAt());}for(List<ConversationRecord> group:chats.values())for(ConversationRecord r:group)sig.append(MainFrame.conversationUnread(r.getId())).append(MainFrame.conversationRunning(r.getId()));if(!force&&signature.equals(sig.toString()))return;signature=sig.toString();Point position=new Point(0,navigationScrollY);model.clear();if("office".equals(workspaceMode)){Row heading=new Row(null,null,0,false);heading.section="近期对话";model.addElement(heading);List<Row> recent=new ArrayList<Row>();for(ProjectRecord project:projects)for(ConversationRecord chat:chats.get(project.getId())){Row row=new Row(project,chat,0,false);row.recent=true;recent.add(row);}recent.sort((a,b)->{int time=Long.compare(b.chat.getUpdatedAt(),a.chat.getUpdatedAt());return time!=0?time:a.chat.getId().compareTo(b.chat.getId());});for(int index=0;index<Math.min(6,recent.size());index++)model.addElement(recent.get(index));if(recent.isEmpty()){Row empty=new Row(null,null,0,false);empty.section="暂无对话，点击上方新建";model.addElement(empty);}Row groups=new Row(null,null,0,false);groups.section="按项目查看";model.addElement(groups);}for(ProjectRecord p:projects){List<ConversationRecord> c=chats.get(p.getId());model.addElement(new Row(p,null,c.size(),false));if(collapsed.contains(p.getId()))continue;int max=all.contains(p.getId())?c.size():Math.min(5,c.size());for(int i=0;i<max;i++)model.addElement(new Row(p,c.get(i),0,false));if(c.size()>5)model.addElement(new Row(p,null,c.size()-5,true));}if(position!=null){final Point saved=position;SwingUtilities.invokeLater(()->{if(list.getParent() instanceof JViewport)((JViewport)list.getParent()).setViewPosition(new Point(0,Math.min(saved.y,Math.max(0,list.getHeight()-list.getParent().getHeight()))));});}}
  @Override public void addNotify(){super.addNotify();timer=new javax.swing.Timer(1800,e->{if(isShowing())refresh(false);});timer.start();}
  @Override public void removeNotify(){if(timer!=null)timer.stop();super.removeNotify();}
  private void popup(MouseEvent e){if(!e.isPopupTrigger())return;int i=at(e.getPoint());if(i<0)return;Row r=model.get(i);if(r.more||r.section!=null)return;list.setSelectedIndex(i);JPopupMenu menu=new JPopupMenu();if(r.chat==null)item(menu,"新建对话",()->{create.accept(r.project);});else item(menu,"重命名",()->{if(busy.getAsBoolean())return;String title=JOptionPane.showInputDialog(this,"对话名称",r.chat.getTitle());if(title!=null&&!title.trim().isEmpty())try{store.renameConversation(r.project.getId(),r.chat.getId(),title.trim());refresh(true);}catch(Exception ex){error(ex);}});

@@ -44,6 +44,7 @@ public class DatabaseSettingsDialog extends JDialog {
     private final JCheckBox enabledBox = new JCheckBox("允许数据修改（勾选：可查询、新增、修改、删除；不勾选：仅可查询）");
     private final JComboBox<DatabaseConnectionProfile.Type> databaseTypeBox =
             new JComboBox<DatabaseConnectionProfile.Type>(DatabaseConnectionProfile.Type.values());
+    private final JTextField remarkField = new JTextField(26);
     private final JTextField hostField = new JTextField(26);
     private final JTextField portField = new JTextField(8);
     private final JLabel targetLabel = new JLabel("服务名");
@@ -143,6 +144,8 @@ public class DatabaseSettingsDialog extends JDialog {
         historyPanel.add(history, BorderLayout.CENTER);
         historyPanel.add(deleteHistory, BorderLayout.EAST);
         addRow(form, row++, "历史连接", historyPanel);
+        remarkField.putClientProperty("JTextField.placeholderText", "选填，例如生产库（只读）");
+        addRow(form, row++, "连接备注", remarkField);
         addRow(form, row++, "数据库类型", databaseTypeBox);
         addRow(form, row++, "主机 / IP", hostField);
         addRow(form, row++, "端口", portField);
@@ -358,6 +361,7 @@ public class DatabaseSettingsDialog extends JDialog {
     }
 
     private void loadValues(AppConfig value) {
+        remarkField.setText(value.getDatabaseRemark());
         loading = true;
         DatabaseConnectionProfile profile = DatabaseConnectionProfile.fromStored(
                 value.getDatabaseType(), value.getDatabaseDriverClass(), value.getDatabaseDriverJar(),
@@ -557,7 +561,7 @@ public class DatabaseSettingsDialog extends JDialog {
                 type.name(), config.getDigitalDonganTemplateSvnUrl(), config.getSvnClientExecutablePath())
                 .withThinking(config.isThinkingEnabled(), config.getThinkingParameterFormat(), config.getThinkingCustomTemplate())
                 .withContextBudget(config.getContextWindowTokens(), config.getModelWindowTokens(), config.isAutoDetectModelWindow())
-                .withDatabaseRole(url.startsWith("jdbc:oracle:")?(roleBox.getSelectedIndex()==1?"SYSDBA":roleBox.getSelectedIndex()==2?"SYSOPER":"NORMAL"):"NORMAL").withAutoApproveAgentActions(config.isAutoApproveAgentActions());
+                .withDatabaseRole(url.startsWith("jdbc:oracle:")?(roleBox.getSelectedIndex()==1?"SYSDBA":roleBox.getSelectedIndex()==2?"SYSOPER":"NORMAL"):"NORMAL").withDatabaseRemark(remarkField.getText()).withAutoApproveAgentActions(config.isAutoApproveAgentActions());
     }
 
     private void validateConnection(DatabaseConnectionProfile.Type type, String url, String driverClass) {

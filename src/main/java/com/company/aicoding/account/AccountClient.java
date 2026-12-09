@@ -30,10 +30,18 @@ public final class AccountClient {
         Map<String,Object> body=new LinkedHashMap<>();body.put("username",name);body.put("password",new String(password));
         return new Session(normalize(server),name.trim(),post(server,"/api/login","",body));
     }
+    public static Session offlineGuest(){return new Session("");}
     public static Session guest(String server)throws IOException{return new Session(normalize(server));}
-    public static Session loginEmployee(String server,String employeeNumber)throws IOException {
-        String number=employeeNumber.trim().toLowerCase(Locale.ROOT);
-        return new Session(normalize(server),number,post(server,"/api/employee-login","",Collections.singletonMap("employeeNo",number)));
+    public static Session loginEmployee(String server, String employeeNumber, char[] password, char[] next) throws IOException {
+        String number = employeeNumber.trim().toLowerCase(Locale.ROOT);
+        Map<String,Object> body = new LinkedHashMap<>();
+        body.put("employeeNo", number);
+        body.put("password", new String(password));
+        if (next.length != 0) body.put("newPassword", new String(next));
+        JsonNode result = post(server, "/api/employee-login", "", body);
+        if (!result.path("passwordLogin").asBoolean()) throw new IOException("账号后台尚未升级到密码登录版本，请联系管理员。");
+        if (result.path("mustChangePassword").asBoolean()) return null;
+        return new Session(normalize(server), number, result);
     }
     public static JsonNode post(String server,String path,String token,Object body)throws IOException {
         if(server.isEmpty())throw new IOException("尚未配置统计后台地址，可先使用游客模式。");

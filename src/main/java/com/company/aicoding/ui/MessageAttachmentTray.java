@@ -110,6 +110,17 @@ public final class MessageAttachmentTray extends JPanel {
 
     public void addFiles(List<File> files) { importItems(new ArrayList<File>(files), null); }
 
+    boolean addWebText(String text) throws IOException {
+        if (busy || importing || pending().size() >= 8) return false;
+        Files.createDirectories(storageRoot.toPath());
+        java.nio.file.Path directory = Files.createTempDirectory(storageRoot.toPath(), "web-");
+        File file = directory.resolve("网页资料.txt").toFile();
+        Files.write(file.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        pending().add(file);
+        refresh();
+        return true;
+    }
+
     private void importItems(final List<File> sources, final Image image) {
         if (busy || importing) return;
         final List<File> destination = pending();

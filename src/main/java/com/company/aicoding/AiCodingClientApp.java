@@ -5,15 +5,16 @@ import com.company.aicoding.ui.MainFrame;
 
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
-import java.awt.Color;
-import java.awt.Font;
+import java.awt.GraphicsConfiguration;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
-import com.formdev.flatlaf.util.UIScale;
+
 
 public class AiCodingClientApp {
     public static void main(String[] args) {
-        try{if(!SingleInstance.acquire())return;}catch(java.io.IOException ex){javax.swing.JOptionPane.showMessageDialog(null,ex.getMessage(),"东安智码",javax.swing.JOptionPane.ERROR_MESSAGE);return;}
+        try{if(!SingleInstance.acquire())return;}catch(java.io.IOException ex){javax.swing.JOptionPane.showMessageDialog(null,ex.getMessage(),"东曜·灵犀",javax.swing.JOptionPane.ERROR_MESSAGE);return;}
         final AppConfig startupConfig = AppConfig.load();
         Thread pythonCheck=new Thread(()->com.company.aicoding.agent.PythonHealthCheck.report(false),"python-environment-check");
         pythonCheck.setDaemon(true);pythonCheck.start();
@@ -41,20 +42,28 @@ public class AiCodingClientApp {
         });
     }
 
-    /** Java 8 on Windows 7 does not consistently honor the system DPI setting. */
     private static void configureHighDpiScale(int configuredPercent) {
-        if (System.getProperty("flatlaf.uiScale") != null || GraphicsEnvironment.isHeadless()) {
-            return;
-        }
+        if (System.getProperty("flatlaf.uiScale") != null || GraphicsEnvironment.isHeadless()) return;
         if (configuredPercent > 0) {
-            System.setProperty("flatlaf.uiScale", String.valueOf(configuredPercent / 100.0d));
+            System.setProperty("flatlaf.uiScale", String.valueOf(configuredPercent / 100.0));
             return;
         }
-        int width = Toolkit.getDefaultToolkit().getScreenSize().width;
-        if (width >= 3200) {
-            System.setProperty("flatlaf.uiScale", "1.50");
-        } else if (width >= 2400) {
-            System.setProperty("flatlaf.uiScale", "1.25");
-        }
+
+        GraphicsConfiguration screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getDefaultScreenDevice().getDefaultConfiguration();
+        Toolkit toolkit = Toolkit.getDefaultToolkit();
+        Rectangle bounds = screen.getBounds();
+        Insets insets = toolkit.getScreenInsets(screen);
+        double nativeScale = Math.max(1, screen.getDefaultTransform().getScaleX());
+        double scale = automaticScale(toolkit.getScreenResolution(), nativeScale,
+                bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom);
+        System.setProperty("flatlaf.uiScale.allowScaleDown", "true");
+        System.setProperty("flatlaf.uiScale", String.valueOf(scale));
+    }
+
+    static double automaticScale(int dpi, double nativeScale, int availableWidth, int availableHeight) {
+        double dpiScale = Math.max(1, dpi / 96.0 / nativeScale);
+        double fit = Math.min((availableWidth - 24) / 1120.0, (availableHeight - 24) / 740.0);
+        return Math.max(0.75, Math.floor(Math.min(dpiScale, fit) * 4.0) / 4.0);
     }
 }

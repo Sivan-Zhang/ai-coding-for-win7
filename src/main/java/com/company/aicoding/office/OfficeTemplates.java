@@ -2,10 +2,16 @@ package com.company.aicoding.office;
 
 /** Curated local layouts; no network or Python dependencies. */
 public final class OfficeTemplates {
-    public static final String[] NAMES={"自动选择模板","PPT · 商务蓝","PPT · 极简白","PPT · 深色科技","PPT · 党政工作汇报","PPT · 年终总结","Word · 正式报告","Word · 会议纪要","Excel · 数据报表","Excel · 任务台账"};
+    public static final String[] NAMES={"自动选择模板","PPT · 公开工作汇报","PPT · 商务蓝","PPT · 极简白","PPT · 深色科技","PPT · 党政工作汇报","PPT · 年终总结","Word · 正式报告","Word · 会议纪要","Excel · 数据报表","Excel · 任务台账"};
     public static boolean validChoice(String choice){if(choice==null)return false;if(choice.isEmpty()||java.util.Arrays.asList(NAMES).contains(choice))return true;try{return choice.startsWith("template:")&&new OfficeLibrary().list().containsKey(choice.substring(9));}catch(java.io.IOException ex){return false;}}
     public static String guidance(String choice){
         if(choice==null||choice.trim().isEmpty()||choice.equals(NAMES[0]))return "";
+        if (choice.equals("PPT · 公开工作汇报") || choice.equals("template:" + OfficeLibrary.PUBLIC_REPORT_ID)) {
+            return "用户选择内置公开工作汇报模板。制作PPT时先根据用户要求写出每页实际内容，再调用 officeCreateFromTemplate 一次生成成品。"
+                    + "paths 指定新 PPTX，query={id:'public-work-report.pptx',title:封面标题,department:可选,date:可选,pages:[{title:页标题,text:实际正文}]}。"
+                    + "正文默认由程序排版。每页给实际材料，引用原文用 quote 字段加 text 解读，流程用 steps:[{label,detail}]，对照用 text/rightText，表格用 rows，图文用 image/text；真实量化数据可选 metrics 或 bars，不编造指标。"
+                    + "内置工具会保留模板封面、正文底版和结束页，无需 Python 脚本。生成后用 officeRenderPages 核对内容和布局；失败按工具报错修正后重试。";
+        }
         if(choice.startsWith("template:")||choice.contains("党政工作汇报")||choice.contains("年终总结")){String id=choice.startsWith("template:")?choice.substring(9):choice.contains("党政")?"gov-work-report.pptx":"annual-review.pptx";return "用户指定本地真实模板ID="+id+"。先skillRead读取builtin-presentation-design或相应办公Skill；officeTemplates inspect读取模板页/对象；用officeCreateFromTemplate创建目标副本，选择示例页再增量修改。先确认用户本次确实要求制作文档，普通问题不强制生成文件。officeAssets提供离线图形，officeRenderPages按批回传页面图审核。";}
         String theme=choice.contains("深色")?"dark":choice.contains("极简")?"minimal":"blue";
         String body="用户选择办公模板："+choice+"。请使用officeWrite；JSON顶层theme=\""+theme+"\"。优先保留用户提供的参考内容，分批增量创建；模板不替代用户本次目标。";

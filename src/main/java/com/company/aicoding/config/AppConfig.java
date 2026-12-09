@@ -15,6 +15,7 @@ public class AppConfig {
     public boolean isAutoApproveAgentActions(){return autoApproveAgentActions;}
     public AppConfig withAutoApproveAgentActions(boolean value){AppConfig copy=withThinking(isThinkingEnabled(),thinkingParameterFormat,thinkingCustomTemplate);copy.autoApproveAgentActions=value;return copy;}
     private String databaseRole = "NORMAL";
+    private String databaseRemark = "";
     private static final int DEFAULT_MAX_TOKENS = 8192;
     public static final String DEFAULT_DIGITAL_DONGAN_TEMPLATE_SVN_URL =
             "http://20.14.2.161:8091/svn/DigitalDa_PT/发布区/front-demo";
@@ -190,13 +191,17 @@ public class AppConfig {
         if (!DEFAULT_FILE.isFile()) {
             File legacyFile = new File("config.properties");
             if (legacyFile.isFile()) {
-                return load(legacyFile);
+                return load(legacyFile, true);
             }
         }
-        return load(DEFAULT_FILE);
+        return load(DEFAULT_FILE, true);
     }
 
     public static AppConfig load(File file) {
+        return load(file, false);
+    }
+
+    static AppConfig load(File file, boolean migrateModelDefaults) {
         Properties properties = new Properties();
         if (file.isFile()) {
             InputStream inputStream = null;
@@ -212,6 +217,16 @@ public class AppConfig {
                     } catch (Exception ignored) {
                     }
                 }
+            }
+        }
+
+        if (migrateModelDefaults && !"gateway-qwen38".equals(properties.getProperty("migration.modelDefaults"))) {
+            applyDefaultModelProperties(properties);
+            properties.setProperty("migration.modelDefaults", "gateway-qwen38");
+            try {
+                saveMigratedProperties(file, properties);
+            } catch (java.io.IOException ex) {
+                java.util.logging.Logger.getLogger(AppConfig.class.getName()).warning("无法保存默认模型配置迁移，下次启动将重试。");
             }
         }
 
@@ -276,9 +291,45 @@ public class AppConfig {
         loaded.contextWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("limits.contextWindowTokens"), DEFAULT_CONTEXT_TOKENS));
         loaded.modelWindowTokens = normalizeContextTokens(parseInt(properties.getProperty("api.modelWindowTokens"), DEFAULT_CONTEXT_TOKENS));
         loaded.autoDetectModelWindow = parseBoolean(properties.getProperty("api.autoDetectModelWindow"), true);
+        loaded.databaseRemark = safeTrim(properties.getProperty("db.remark", ""));
         loaded.databaseRole = normalizeDatabaseRole(properties.getProperty("db.role", "NORMAL"));
         loaded.autoApproveAgentActions = parseBoolean(properties.getProperty("agent.autoApproveActions"),false);
         return loaded;
+    }
+
+    private static void applyDefaultModelProperties(Properties properties) {
+        properties.setProperty("api.baseUrl", DEFAULT_MODEL_GATEWAY);
+        properties.setProperty("api.key", "");
+        properties.setProperty("api.model", "Qwen3.8-27B");
+        properties.setProperty("api.timeoutSeconds", "60");
+        properties.setProperty("api.temperature", "0.2");
+        properties.setProperty("api.maxTokens", Integer.toString(DEFAULT_MAX_TOKENS));
+        properties.setProperty("api.thinkingEnabled", "false");
+        properties.setProperty("api.disableQwenThinking", "true");
+        properties.setProperty("api.thinkingParameterFormat", "qwen");
+        properties.remove("api.thinkingCustomTemplate");
+        properties.setProperty("limits.contextWindowTokens", Integer.toString(DEFAULT_CONTEXT_TOKENS));
+        properties.setProperty("api.modelWindowTokens", Integer.toString(DEFAULT_CONTEXT_TOKENS));
+        properties.setProperty("api.autoDetectModelWindow", "true");
+    }
+
+    private static void saveMigratedProperties(File file, Properties properties) throws java.io.IOException {
+        java.nio.file.Path destination = file.toPath().toAbsolutePath();
+        java.nio.file.Files.createDirectories(destination.getParent());
+        java.nio.file.Path temp = java.nio.file.Files.createTempFile(destination.getParent(), ".config-", ".tmp");
+        try {
+            try (OutputStream output = java.nio.file.Files.newOutputStream(temp)) {
+                properties.store(output, "Dongyao Lingxi configuration");
+            }
+            try {
+                java.nio.file.Files.move(temp, destination, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                java.nio.file.Files.move(temp, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(temp);
+        }
     }
 
     private static int normalizeMaxTokens(int value) {
@@ -304,6 +355,7 @@ public class AppConfig {
                     com.company.aicoding.account.RememberedCredential.protectText(databasePassword));
         }
         properties.setProperty("db.role", databaseRole);
+        properties.setProperty("db.remark", databaseRemark);
         properties.setProperty("db.schema", databaseSchema);
         properties.setProperty("db.maxRows", String.valueOf(databaseMaxRows));
         properties.setProperty("db.queryTimeoutSeconds", String.valueOf(databaseQueryTimeoutSeconds));
@@ -315,6 +367,7 @@ public class AppConfig {
 
     public void save(File file) throws java.io.IOException {
         Properties properties = new Properties();
+        if (DEFAULT_FILE.equals(file)) properties.setProperty("migration.modelDefaults", "gateway-qwen38");
         properties.setProperty("api.baseUrl", apiBaseUrl);
         properties.setProperty("agent.autoApproveActions",String.valueOf(autoApproveAgentActions));
         properties.setProperty("api.key", apiKey);
@@ -346,7 +399,7 @@ public class AppConfig {
                 throw new java.io.IOException("Cannot create config directory: " + parent);
             }
             outputStream = new FileOutputStream(file);
-            properties.store(outputStream, "DongAn CodeWise configuration");
+            properties.store(outputStream, "Dongyao Lingxi configuration");
         } finally {
             if (outputStream != null) {
                 outputStream.close();
@@ -506,7 +559,7 @@ public class AppConfig {
                 databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
                 codingConventionDocumentPath, uiScalePercent, databaseType, templateSvnUrl,
                 svnClientExecutablePath).withThinking(isThinkingEnabled(), thinkingParameterFormat, thinkingCustomTemplate)
-                .withContextBudget(contextWindowTokens, modelWindowTokens, autoDetectModelWindow).withDatabaseRole(databaseRole).withAutoApproveAgentActions(autoApproveAgentActions);
+                .withContextBudget(contextWindowTokens, modelWindowTokens, autoDetectModelWindow).withDatabaseRole(databaseRole).withDatabaseRemark(databaseRemark).withAutoApproveAgentActions(autoApproveAgentActions);
     }
 
     public boolean isThinkingEnabled() { return !disableQwenThinking; }
@@ -514,7 +567,17 @@ public class AppConfig {
     public String getThinkingCustomTemplate() { return thinkingCustomTemplate; }
 
     public AppConfig withThinking(boolean enabled, String format, String template) {
-        AppConfig copy = new AppConfig(apiBaseUrl, apiKey, model, timeoutSeconds, temperature, maxTokens,
+        return copyWithConnection(apiBaseUrl, apiKey, model, enabled, format, template);
+    }
+
+    public AppConfig withModelConnection(String url, String key, String modelName) {
+        return copyWithConnection(url, key, modelName, isThinkingEnabled(),
+                thinkingParameterFormat, thinkingCustomTemplate);
+    }
+
+    private AppConfig copyWithConnection(String url, String key, String modelName,
+                                         boolean enabled, String format, String template) {
+        AppConfig copy = new AppConfig(url, key, modelName, timeoutSeconds, temperature, maxTokens,
                 !enabled, maxFileBytes, maxTotalBytes, databaseEnabled, databaseDriverClass,
                 databaseDriverJar, databaseJdbcUrl, databaseUsername, databasePassword, databaseSchema,
                 databaseMaxRows, databaseQueryTimeoutSeconds, agentMaxTurns, maxContextChars,
@@ -526,11 +589,20 @@ public class AppConfig {
         copy.modelWindowTokens = modelWindowTokens;
         copy.autoDetectModelWindow = autoDetectModelWindow;
         copy.databaseRole = databaseRole;
+        copy.databaseRemark = databaseRemark;
         copy.autoApproveAgentActions=autoApproveAgentActions;
         return copy;
     }
 
     public int getContextWindowTokens() { return contextWindowTokens; }
+    public String getDatabaseRemark() { return databaseRemark; }
+
+    public AppConfig withDatabaseRemark(String remark) {
+        AppConfig copy = withThinking(isThinkingEnabled(), thinkingParameterFormat, thinkingCustomTemplate);
+        copy.databaseRemark = safeTrim(remark);
+        return copy;
+    }
+
     public String getDatabaseRole() { return databaseRole; }
     private static String normalizeDatabaseRole(String role) {
         String value=role==null?"NORMAL":role.trim().toUpperCase(java.util.Locale.ROOT);

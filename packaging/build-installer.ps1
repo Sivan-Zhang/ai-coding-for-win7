@@ -6,8 +6,8 @@ $nsis=Join-Path $root 'tmp\installer-tools\nsis\nsis-3.11\makensis.exe'
 $launcher=Join-Path $root 'tmp\installed-launcher.exe'
 $releaseOutput=Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Force $releaseOutput|Out-Null
-$output=Join-Path $releaseOutput "DongAn-CodeWise-$Version-Win7-x64-Setup.exe"
-if($UpdateOnly){$output=Join-Path $releaseOutput "DongAn-CodeWise-$Version-Win7-x64-Update.exe"}
+$output=Join-Path $releaseOutput "Dongyao-Lingxi-$Version-Win7-x64-Setup.exe"
+if($UpdateOnly){$output=Join-Path $releaseOutput "Dongyao-Lingxi-$Version-Win7-x64-Update.exe"}
 if($Version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid version'}
 & $zig cc -target x86_64-windows-gnu -Os -fno-stack-protector -nostdlib -isystem (Join-Path $root 'tmp\zig-windows-x86_64-0.13.0\lib\libc\include\any-windows-any') '-Wl,/subsystem:windows' (Join-Path $PSScriptRoot 'installed-launcher.c') -lkernel32 -luser32 -o $launcher
 if($LASTEXITCODE){throw 'Launcher build failed'}

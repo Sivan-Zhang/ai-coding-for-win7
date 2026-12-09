@@ -10,10 +10,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Shared images; no per-message image decoding or background animation threads. */
 final class MascotAssets {
-    private static final BufferedImage AVATAR=load("avatar.png");
+    private static final BufferedImage CONVERSATION_AVATAR=load("conversation-avatar.png");
     private static final BufferedImage[] FRAMES={load("blink_01.png"),load("blink_02.png"),load("blink_03.png"),load("blink_04.png"),load("blink_05.png")};
     private static final ConcurrentHashMap<Integer,AvatarIcon> ICONS=new ConcurrentHashMap<>();
-    private static BufferedImage load(String name){try(InputStream in=MascotAssets.class.getResourceAsStream("/mascot/"+name)){if(in==null)throw new IOException("Missing mascot: "+name);BufferedImage image=ImageIO.read(in);if(image==null)throw new IOException("Invalid mascot: "+name);return image;}catch(IOException ex){throw new IllegalStateException(ex);}}
+    private static BufferedImage load(String name){try(InputStream in=MascotAssets.class.getResourceAsStream(name.startsWith("/") ? name : "/mascot/" + name)){if(in==null)throw new IOException("Missing mascot: "+name);BufferedImage image=ImageIO.read(in);if(image==null)throw new IOException("Invalid mascot: "+name);return image;}catch(IOException ex){throw new IllegalStateException(ex);}}
     private static final BufferedImage[] STABLE=stableFrames();
     private static BufferedImage[] stableFrames(){BufferedImage base=FRAMES[0];BufferedImage[] images=new BufferedImage[FRAMES.length];images[0]=base;for(int i=1;i<images.length;i++){BufferedImage out=new BufferedImage(base.getWidth(),base.getHeight(),BufferedImage.TYPE_INT_ARGB);out.setRGB(0,0,base.getWidth(),base.getHeight(),base.getRGB(0,0,base.getWidth(),base.getHeight(),null,0,base.getWidth()),0,base.getWidth());Graphics2D g=out.createGraphics();try{g.setClip(new Ellipse2D.Double(base.getWidth()*.32,base.getHeight()*.25,base.getWidth()*.36,base.getHeight()*.56));g.drawImage(FRAMES[i],(base.getWidth()-FRAMES[i].getWidth())/2,0,null);}finally{g.dispose();}images[i]=out;}return images;}
     private static final BufferedImage[] DISPLAY=displayFrames();
@@ -36,7 +36,20 @@ final class MascotAssets {
     static BufferedImage frame(int index){return DISPLAY[Math.max(0,Math.min(DISPLAY.length-1,index))];}
     static AvatarIcon avatar(int size){return ICONS.computeIfAbsent(Math.max(12,Math.min(128,size)),AvatarIcon::new);}
     static final class AvatarIcon extends ImageIcon {
-        AvatarIcon(int size){super(render(size));}
-        private static BufferedImage render(int size){BufferedImage out=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);Graphics2D g=out.createGraphics();try{g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(AVATAR,0,0,size,size,null);BufferedImage mask=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);Graphics2D m=mask.createGraphics();try{m.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);m.setColor(Color.WHITE);m.fill(new Ellipse2D.Double(0,0,size,size));}finally{m.dispose();}g.setComposite(AlphaComposite.DstIn);g.drawImage(mask,0,0,null);}finally{g.dispose();}return out;}
+        AvatarIcon(int size){super(render(CONVERSATION_AVATAR, size));}
+        private static BufferedImage render(BufferedImage source, int size) {
+            BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = image.createGraphics();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                double scale = Math.min(size / (double) source.getWidth(), size / (double) source.getHeight());
+                int width = (int) Math.round(source.getWidth() * scale);
+                int height = (int) Math.round(source.getHeight() * scale);
+                graphics.drawImage(source, (size - width) / 2, (size - height) / 2, width, height, null);
+            } finally {
+                graphics.dispose();
+            }
+            return image;
+        }
     }
 }

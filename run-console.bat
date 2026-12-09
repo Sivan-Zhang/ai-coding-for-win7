@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-set "APP_JAR=ai-coding-client-1.10.5.jar"
+set "APP_JAR=ai-coding-client-1.11.7.jar"
 set "JAR_PATH=target\%APP_JAR%"
 if not exist "%JAR_PATH%" set "JAR_PATH=%APP_JAR%"
 

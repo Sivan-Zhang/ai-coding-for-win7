@@ -12,6 +12,11 @@ import com.company.aicoding.apply.BackupService;
 import com.company.aicoding.apply.ChangeValidator;
 import com.company.aicoding.config.AppConfig;
 import com.company.aicoding.context.ContextBudgeter;
+import com.company.aicoding.context.RequestContextManager;
+import java.util.HashMap;
+import java.util.Map;
+
+
 import com.company.aicoding.database.DatabaseQueryResult;
 import com.company.aicoding.database.DatabaseQueryService;
 import com.company.aicoding.database.DatabaseCatalog;
@@ -45,6 +50,7 @@ import com.formdev.flatlaf.util.UIScale;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultComboBoxModel;
+import com.company.aicoding.config.ModelConnectionHistory;
 import javax.swing.DefaultListModel;
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
@@ -259,6 +265,11 @@ public class MainFrame extends JFrame {
     private JButton conversationListButton;
     private JButton projectHomeButton;
     private JButton sendButton;
+    private ContextUsageButton codingContextButton, databaseContextButton;
+    private final Map<String, RequestContextManager.Usage> contextUsage = new HashMap<>();
+    private final Map<String, Long> contextCheckpoints = new HashMap<>();
+    private final Map<String, String> compactedContexts = new HashMap<>();
+    private final Set<String> compactingContexts = new HashSet<>();
     private SwingWorker<?, ?> currentWorker;
     private javax.swing.Timer busyTimer;
     private int busyTimerTicks = 0;
@@ -333,20 +344,68 @@ public class MainFrame extends JFrame {
     private String workspaceKey(){return currentProject==null||currentConversation==null?null:currentProject.getId()+"/"+currentConversation.getId();}
     private void activateConversation(ProjectRecord project,ConversationRecord chat){
         MainFrame source=visibleWorkspace==null?this:visibleWorkspace;
-        if((project.getId()+"/"+chat.getId()).equals(source.workspaceKey())){unreadConversations.remove(chat.getId());source.cardLayout.show(source.cardPanel,"workspace");source.activeCard="workspace";source.applyWorkspaceMode();source.refreshAssistantSidebar();return;}
+        if(chat != null && (project.getId()+"/"+chat.getId()).equals(source.workspaceKey())){unreadConversations.remove(chat.getId());source.cardLayout.show(source.cardPanel,"workspace");source.activeCard="workspace";source.applyWorkspaceMode();source.refreshAssistantSidebar();return;}
         if(source.officePreview!=null&&!source.officePreview.confirmDiscard())return;
-        source.saveConversationState();String oldKey=source.workspaceKey();if(oldKey!=null)conversationWorkspaces.put(oldKey,source);
-        String key=project.getId()+"/"+chat.getId();MainFrame target=conversationWorkspaces.get(key);
-        if(target==null){target=source.currentProject==null&&source.currentWorker==null?source:new MainFrame(config);target.loadingWorkspace=true;target.workspaceMode=source.workspaceMode;target.selectedSkills.clear();target.officeTemplate="";target.mcpEnabled=false;target.loadExtensionChoices();try{target.projectRoot=new File(project.getPath()).getAbsoluteFile();target.openProject(project);target.switchConversation(chat);}finally{target.loadingWorkspace=false;}conversationWorkspaces.put(key,target);}
-        target.workspaceMode=source.workspaceMode;
-        visibleWorkspace=target;unreadConversations.remove(chat.getId());target.cardLayout.show(target.cardPanel,"workspace");target.activeCard="workspace";
-        applicationHost.setContentPane(target.workspaceContent);applicationHost.revalidate();applicationHost.repaint();target.applyWorkspaceMode();target.updateConversationArea();target.refreshAssistantSidebar();
+        String oldKey = source.workspaceKey();
+        if (oldKey != null) conversationWorkspaces.put(oldKey, source);
+        String key = chat == null ? null : project.getId() + "/" + chat.getId();
+        MainFrame target = key == null ? null : conversationWorkspaces.get(key);
+        boolean newlyOpened = target == null;
+        if (newlyOpened) {
+            target = source.currentProject == null && source.currentWorker == null ? source : new MainFrame(source.config);
+            target.currentProject = project;
+            target.currentConversation = chat;
+            target.projectRoot = new File(project.getPath()).getAbsoluteFile();
+            target.projectLabel.setText("项目路径：" + target.projectRoot.getAbsolutePath());
+            target.projectLabel.setToolTipText(target.projectRoot.getAbsolutePath());
+            target.refreshConversationList(target.projectStore.loadStartedConversations(project.getId()), chat == null ? null : chat.getId());
+            target.selectedSkills.clear();
+            target.officeTemplate = "";
+            target.mcpEnabled = false;
+            target.loadExtensionChoices();
+            target.loadCurrentConversation();
+            target.setBusy(false, null);
+            if (key != null) conversationWorkspaces.put(key, target);
+        }
+        target.workspaceMode = source.workspaceMode;
+        visibleWorkspace = target;
+        if (chat != null) unreadConversations.remove(chat.getId());
+        target.cardLayout.show(target.cardPanel, "workspace");
+        target.activeCard = "workspace";
+        applicationHost.setContentPane(target.workspaceContent);
+        target.applyWorkspaceMode();
+        if (newlyOpened) target.updateConversationArea();
+        target.refreshAssistantSidebar();
+        applicationHost.revalidate();
+        applicationHost.repaint();
         com.company.aicoding.account.UsageTracker.setWorkspace(target.workspaceMode.equals("office")?"office":"workspace");
     }
-    private void startConversationIn(ProjectRecord project){startConversationIn(project,workspaceMode);}
-    private void startConversationIn(ProjectRecord project,String requestedMode){if(project==null){try{File personal=new File(System.getProperty("user.home"),".ai-coding-client/workspaces/个人工作");if(!personal.isDirectory()&&!personal.mkdirs())throw new IOException("无法创建个人工作目录");project=projectStore.addOrUpdateProject(personal);}catch(Exception ex){showError("创建个人工作区失败",ex);return;}}try{ConversationRecord chat=projectStore.createConversation(project.getId(),"新对话");projectStore.setConversationMode(project.getId(),chat.getId(),requestedMode);activateConversation(project,chat);}catch(Exception ex){showError("新建对话失败",ex);}}
-
-    private java.util.List<ConversationRecord> modeConversations(String projectId){return projectStore.loadConversations(projectId);}
+    private void startConversationIn(ProjectRecord project){MainFrame source=visibleWorkspace==null?this:visibleWorkspace;source.startConversationIn(project,source.workspaceMode);}
+    private void startConversationIn(ProjectRecord project, String requestedMode) {
+        try {
+            if (project == null) {
+                File personal = new File(System.getProperty("user.home"), ".ai-coding-client/workspaces/个人工作");
+                if (!personal.isDirectory() && !personal.mkdirs()) throw new IOException("无法创建个人工作目录");
+                project = projectStore.addOrUpdateProject(personal);
+            }
+            workspaceMode = requestedMode;
+            if (currentConversation == null && currentProject != null
+                    && currentProject.getId().equals(project.getId()) && this == visibleWorkspace) {
+                cardLayout.show(cardPanel, "workspace");
+                activeCard = "workspace";
+                applyWorkspaceMode();
+            } else {
+                activateConversation(project, null);
+            }
+            MainFrame active = visibleWorkspace;
+            if (active != null && active.currentConversation == null) active.requirementArea.requestFocusInWindow();
+        } catch (IOException ex) {
+            showError("无法打开新对话", ex);
+        }
+    }
+    private List<ConversationRecord> modeConversations(String projectId) {
+        return projectStore.loadStartedConversations(projectId);
+    }
     private void switchAssistantMode(String mode){
         MainFrame source=visibleWorkspace==null?this:visibleWorkspace;
         if("database".equals(source.activeCard)&&databaseReturnWorkspace!=null){source=databaseReturnWorkspace;visibleWorkspace=source;applicationHost.setContentPane(source.workspaceContent);applicationHost.revalidate();applicationHost.repaint();}
@@ -366,10 +425,34 @@ public class MainFrame extends JFrame {
         com.company.aicoding.account.UsageTracker.setWorkspace("office".equals(workspaceMode)?"office":"workspace");
     }
 
+    private File sidebarScannedRoot, sidebarPendingRoot;
+
     private void showProjectSidebar(boolean files) {
+        showProjectSidebar(files, false);
+    }
+
+    private void showProjectSidebar(boolean files, boolean refresh) {
         showingProjectFiles = files;
         if (sidebarLayout != null) sidebarLayout.show(sidebarCards, files ? "files" : "history");
-        if (sidebarSwitchButton != null) sidebarSwitchButton.setText(files ? "返回对话" : "文件树");
+        if (sidebarSwitchButton != null) sidebarSwitchButton.setText(files ? "返回对话" : "当前目录");
+        File root = projectRoot;
+        if (!files || root == null || (!refresh && root.equals(sidebarScannedRoot)) || root.equals(sidebarPendingRoot)) return;
+        Set<String> expandedPaths = root.equals(sidebarScannedRoot)
+                ? snapshotExpandedTreePaths(null) : java.util.Collections.emptySet();
+        sidebarPendingRoot = root;
+        new SwingWorker<FileNode, Void>() {
+            protected FileNode doInBackground() throws Exception { return projectScanner.scan(root); }
+            protected void done() {
+                if (root.equals(sidebarPendingRoot)) sidebarPendingRoot = null;
+                if (!root.equals(projectRoot)) return;
+                try {
+                    setTreeRoot(get());
+                    sidebarScannedRoot = root;
+                } catch (Exception ex) {
+                    setStatus("扫描当前目录失败，请点击刷新重试。");
+                }
+            }
+        }.execute();
     }
 
     private void refreshModeButtons(Container container) {
@@ -391,8 +474,14 @@ public class MainFrame extends JFrame {
     private JButton officeModeButton(){JButton button=new JButton("办公模式");styleHeaderButton(button);button.addActionListener(e->switchAssistantMode("office"));return button;}
 
     public MainFrame(AppConfig config) {
-        super("东安智码 · DongAn CodeWise " + com.company.aicoding.update.BuildInfo.VERSION);
-        if(applicationHost==null){applicationHost=this;visibleWorkspace=this;}
+        super("东曜·灵犀 " + com.company.aicoding.update.BuildInfo.VERSION);
+        if (applicationHost == null) {
+            applicationHost = this;
+            visibleWorkspace = this;
+            WindowsSelectionToolbar.start(this, () -> visibleWorkspace.config);
+            addWindowStateListener(event -> DesktopMascot.hostMinimized(() -> visibleWorkspace.config,
+                    (event.getNewState() & java.awt.Frame.ICONIFIED) != 0));
+        }
         this.config = config;
         loadExtensionChoices();
         initUi();workspaceContent=getContentPane();
@@ -400,11 +489,20 @@ public class MainFrame extends JFrame {
 
     private void initUi() {
         this.setDefaultCloseOperation(3);
-        this.installWindowIcon();
+        installWindowIcon(this);
+        if (javax.swing.UIManager.getLookAndFeel() instanceof com.formdev.flatlaf.FlatLaf) {
+            getRootPane().putClientProperty(com.formdev.flatlaf.FlatClientProperties.TITLE_BAR_SHOW_ICON, false);
+            getRootPane().putClientProperty(com.formdev.flatlaf.FlatClientProperties.USE_WINDOW_DECORATIONS, true);
+        }
         this.installTerminalCleanup();
-        this.setMinimumSize(new Dimension(UIScale.scale(1060), UIScale.scale(680)));
-        this.setSize(UIScale.scale(1280), UIScale.scale(820));
-        this.setLocationRelativeTo(null);
+        java.awt.Rectangle area = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int margin = UIScale.scale(12);
+        int usableWidth = Math.max(1, area.width - margin * 2);
+        int usableHeight = Math.max(1, area.height - margin * 2);
+        int width = Math.min(UIScale.scale(1280), usableWidth);
+        int height = Math.min(UIScale.scale(820), usableHeight);
+        setMinimumSize(new Dimension(Math.min(UIScale.scale(1060), width), Math.min(UIScale.scale(680), height)));
+        setBounds(area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height);
         JPanel workspacePanel = new JPanel(new BorderLayout());
         workspacePanel.setBackground(APP_BACKGROUND);
         JPanel topPanel = new JPanel(new BorderLayout(16, 8));
@@ -503,7 +601,7 @@ public class MainFrame extends JFrame {
         this.styleHeaderButton(this.restoreButton);
         this.styleHeaderButton(this.conversationListButton);
         buttonPanel.add(this.conversationListButton);
-        sidebarSwitchButton = new JButton("文件树");
+        sidebarSwitchButton = new JButton("当前目录");
         this.styleHeaderButton(sidebarSwitchButton);
         sidebarSwitchButton.addActionListener(e -> {
             if (showingProjectFiles) {
@@ -511,7 +609,7 @@ public class MainFrame extends JFrame {
             } else {
                 switchAssistantMode("coding");
                 MainFrame target = visibleWorkspace == null ? this : visibleWorkspace;
-                target.showProjectSidebar(true);
+                target.showProjectSidebar(true, true);
             }
         });
         buttonPanel.add(sidebarSwitchButton);
@@ -547,12 +645,12 @@ public class MainFrame extends JFrame {
         this.projectLabel = new JLabel("未选择项目");
         this.projectLabel.setForeground(MUTED_TEXT_COLOR);
         this.projectLabel.setHorizontalAlignment(4);
-        JLabel brandLabel = new JLabel("东安智码");
+        JLabel brandLabel = new JLabel("东曜·灵犀");
         brandLabel.setFont(brandLabel.getFont().deriveFont(1, this.uiFontSize(16)));
         brandLabel.setForeground(TEXT_COLOR);
         JPanel brandPanel = new JPanel(new BorderLayout(0, 1));
         brandPanel.setOpaque(false);
-        JLabel brandSubtitle = new JLabel("DONGAN CODEWISE");
+        JLabel brandSubtitle = new JLabel("LINGXI");
         brandSubtitle.setFont(brandSubtitle.getFont().deriveFont(0, this.uiFontSize(10)));
         brandSubtitle.setForeground(new Color(148, 163, 184));
         brandPanel.add((Component)brandLabel, "North");
@@ -672,9 +770,23 @@ public class MainFrame extends JFrame {
         this.showProjectHome();
     }
 
-    private void installWindowIcon() {
+    static void installWindowIcon(java.awt.Window window) {
         try {
-            setIconImage(ImageIO.read(getClass().getResource("/icons/dongan-codewise-icon.png")));
+            java.awt.Image applicationLogo = ImageIO.read(MainFrame.class.getResource("/icons/dongyao-lingxi.png"));
+            List<java.awt.Image> icons = new ArrayList<>();
+            for (int size : new int[]{16, 24, 32, 48, 64, 128}) {
+                java.awt.image.BufferedImage icon = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                Graphics2D graphics = icon.createGraphics();
+                try {
+                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                            RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    graphics.drawImage(applicationLogo, 0, 0, size, size, null);
+                } finally {
+                    graphics.dispose();
+                }
+                icons.add(icon);
+            }
+            window.setIconImages(icons);
         } catch (Exception ignored) {
             // Keep the default Java icon if the packaged resource is unavailable.
         }
@@ -862,7 +974,10 @@ public class MainFrame extends JFrame {
         com.company.aicoding.account.AccountClient.Session previous=com.company.aicoding.account.UsageTracker.session();
         com.company.aicoding.account.UsageTracker.use(next);
         for(JButton b:accountButtons)b.setText(accountLabel());
-        returnFromLogin();setStatus("当前身份："+next.displayName+"；"+com.company.aicoding.account.UsageTracker.state());
+        returnFromLogin();
+        String accountState = next.guest && next.server.isEmpty()
+                ? "离线模式" : com.company.aicoding.account.UsageTracker.state();
+        setStatus("当前身份："+next.displayName+"；"+accountState);
         if(previous!=null&&!previous.token.isEmpty()){
             Thread logout=new Thread(()->{try{com.company.aicoding.account.AccountClient.post(previous.server,"/api/logout",previous.token,java.util.Collections.emptyMap());}catch(IOException ignored){}},"account-logout");
             logout.setDaemon(true);logout.start();
@@ -879,6 +994,7 @@ public class MainFrame extends JFrame {
         if(!"database".equals(source.activeCard))databaseReturnWorkspace=source;
         if(databaseWorkspace!=null&&databaseWorkspace!=this){if(source.officePreview!=null&&!source.officePreview.confirmDiscard())return;source.saveConversationState();if(source!=databaseWorkspace)databaseWorkspace.resetDatabasePreview();visibleWorkspace=databaseWorkspace;applicationHost.setContentPane(databaseWorkspace.workspaceContent);applicationHost.revalidate();applicationHost.repaint();databaseWorkspace.showDatabaseWorkspace();return;}
         databaseWorkspace=this;
+        if (currentDatabaseConversation == null) initializeDatabaseConversations();
         com.company.aicoding.account.UsageTracker.record("mode_database");
         if (!"database".equals(activeCard)) {
             databaseReturnCard = activeCard;
@@ -1140,7 +1256,7 @@ public class MainFrame extends JFrame {
         button.setMinimumSize(this.uiDimension(32, 30));
     }
 
-    private void stylePrimaryButton(JButton button) {
+    static void stylePrimaryButton(JButton button) {
         button.setFocusPainted(false);
         button.setMargin(new Insets(7, 15, 7, 15));
         button.setFont(button.getFont().deriveFont(1));
@@ -1150,9 +1266,9 @@ public class MainFrame extends JFrame {
         button.putClientProperty("JButton.buttonType", null);
     }
 
-    private void styleMessageActionButton(JButton button) {
-        button.setPreferredSize(this.uiDimension(78, 36));
-        button.setMinimumSize(this.uiDimension(78, 36));
+    static void styleMessageActionButton(JButton button) {
+        button.setPreferredSize(uiDimension(78, 36));
+        button.setMinimumSize(uiDimension(78, 36));
         button.putClientProperty("JButton.buttonType", null);
     }
 
@@ -1160,7 +1276,7 @@ public class MainFrame extends JFrame {
         return (float) UIScale.scale(baseSize);
     }
 
-    private Dimension uiDimension(int width, int height) {
+    static Dimension uiDimension(int width, int height) {
         return new Dimension(UIScale.scale(width), UIScale.scale(height));
     }
 
@@ -1203,10 +1319,12 @@ public class MainFrame extends JFrame {
         rightPanel.setBackground(APP_BACKGROUND);
         rightPanel.setBorder(BorderFactory.createEmptyBorder(12, 4, 12, 10));
         this.conversationArea = this.createConversationTimelineArea();
+        DesktopMascot.connectSelection(this.conversationArea, () -> this.requirementArea, () -> config);
         this.conversationArea.setEditable(false);
         this.conversationArea.setBackground(PANEL_BACKGROUND);
         this.conversationArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         this.requirementArea = new ConversationInputArea(3, 60);
+        DesktopMascot.connectSelection(this.requirementArea, () -> this.requirementArea, () -> config);
         this.requirementArea.setLineWrap(true);
         this.requirementArea.setWrapStyleWord(true);
         this.requirementArea.setBackground(Color.WHITE);
@@ -1236,8 +1354,10 @@ public class MainFrame extends JFrame {
         JPanel sendButtonWrapper = new JPanel(new FlowLayout(2, 6, 0));
         sendButtonWrapper.setOpaque(false);
         sendButtonWrapper.add(this.messageAttachmentButton);
+        sendButtonWrapper.add(createContextButton(false));
+        addModelSelector(sendButtonWrapper);
         sendButtonWrapper.add(this.sendButton);
-        addModelLabel(sendButtonWrapper);
+
         inputPanel.add((Component)this.composerHeading(this.codingAttachments), "North");
         JScrollPane requirementScrollPane = new JScrollPane(this.requirementArea);
         requirementScrollPane.setTransferHandler(this.codingAttachments.handler(null));
@@ -1347,10 +1467,10 @@ public class MainFrame extends JFrame {
         header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_COLOR), BorderFactory.createEmptyBorder(10, 18, 10, 18)));
         JPanel titlePanel = new JPanel(new BorderLayout(0, 1));
         titlePanel.setOpaque(false);
-        JLabel title = new JLabel("东安智码");
+        JLabel title = new JLabel("东曜·灵犀");
         title.setFont(title.getFont().deriveFont(1, this.uiFontSize(16)));
         title.setForeground(TEXT_COLOR);
-        JLabel subtitle = new JLabel("DONGAN CODEWISE");
+        JLabel subtitle = new JLabel("LINGXI");
         subtitle.setFont(subtitle.getFont().deriveFont(this.uiFontSize(10)));
         subtitle.setForeground(new Color(148, 163, 184));
         titlePanel.add((Component)title, "North");
@@ -1437,6 +1557,7 @@ public class MainFrame extends JFrame {
         header.add((Component)headerActions, "Center");
         header.add((Component)modeAnchorPanel, "East");
         this.databaseConversationArea = this.createConversationTimelineArea();
+        DesktopMascot.connectSelection(this.databaseConversationArea, () -> this.databaseRequirementArea, () -> config);
         this.databaseConversationArea.setEditable(false);
         this.databaseConversationArea.setBackground(PANEL_BACKGROUND);
         this.databaseConversationArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -1451,6 +1572,7 @@ public class MainFrame extends JFrame {
         JPanel databasePreviewSplit = this.buildDatabaseResultPreviewPanel();
         JPanel resultSplit = this.wrapRichArea("对话", this.databaseConversationArea);
         this.databaseRequirementArea = new ConversationInputArea(3, 80);
+        DesktopMascot.connectSelection(this.databaseRequirementArea, () -> this.databaseRequirementArea, () -> config);
         this.databaseRequirementArea.setLineWrap(true);
         this.databaseRequirementArea.setWrapStyleWord(true);
         this.databaseRequirementArea.setBackground(Color.WHITE);
@@ -1486,8 +1608,10 @@ public class MainFrame extends JFrame {
         addDatabaseAttachment.setToolTipText("添加本次附件 · 支持 Ctrl+V 粘贴");
         addDatabaseAttachment.addActionListener(e -> this.databaseAttachments.chooseFiles());
         databaseSendWrapper.add(addDatabaseAttachment);
+        databaseSendWrapper.add(createContextButton(true));
+        addModelSelector(databaseSendWrapper);
         databaseSendWrapper.add(this.databaseSendButton);
-        addModelLabel(databaseSendWrapper);
+
         inputPanel.add((Component)this.composerFooter(databaseSendWrapper, true), "South");
         JPanel conversationAndInput = new JPanel(new BorderLayout(0, 8));
         conversationAndInput.setOpaque(false);
@@ -1534,7 +1658,6 @@ public class MainFrame extends JFrame {
         bottom.setOpaque(false);
         bottom.add(footer, BorderLayout.SOUTH);
         panel.add(bottom, BorderLayout.SOUTH);
-        this.initializeDatabaseConversations();
         this.refreshModeButtons(this.cardPanel);
         this.updateDatabaseConnectionLabel();
         this.updateDatabaseConversationArea();
@@ -2120,6 +2243,10 @@ public class MainFrame extends JFrame {
             JMenu mcp=new JMenu("MCP服务");JCheckBoxMenuItem enabled=new JCheckBoxMenuItem("启用MCP工具",mcpEnabled);enabled.addActionListener(e->{mcpEnabled=enabled.isSelected();saveExtensionChoices();if(!mcpEnabled)agentToolRegistry.closeExtensions();});mcp.add(enabled);JMenuItem configure=new JMenuItem("配置与测试…");configure.addActionListener(e->showExtensions("MCP"));mcp.add(configure);menu.add(mcp);
 
         }
+        JMenuItem webCapture = new JMenuItem("导入当前网页…");
+        webCapture.addActionListener(event -> WebCaptureDialog.show(applicationHost,
+                database ? databaseAttachments : codingAttachments, config.getMaxFileBytes(), config.getMaxContextChars()));
+        menu.add(webCapture);
         return menu;
     }
     private void showExtensions(String tab){ExtensionsDialog dialog=new ExtensionsDialog(this,selectedSkills,()->{saveExtensionChoices();agentToolRegistry.closeExtensions();});dialog.selectTab(tab);dialog.setVisible(true);}
@@ -2138,7 +2265,7 @@ public class MainFrame extends JFrame {
     }
 
     private void appendAssistantAvatar(StyledDocument document, boolean latest) throws BadLocationException {
-        String title="东安智码"+(latest?"  （最新）":"");
+        String title="东曜·灵犀"+(latest?"  （最新）":"");
         JLabel identity=new JLabel(title,MascotAssets.avatar(UIScale.scale(26)),javax.swing.SwingConstants.LEFT);
         Font base=UIManager.getFont("Label.font");if(base!=null)identity.setFont(base.deriveFont(Font.BOLD,(float)scaledRichTextSize(14)));
         identity.setForeground(new Color(66,95,138));identity.setOpaque(false);identity.setVerticalAlignment(javax.swing.SwingConstants.CENTER);
@@ -2220,7 +2347,7 @@ public class MainFrame extends JFrame {
     }
 
     private void openProject(ProjectRecord record) {
-        if(!loadingWorkspace&&record!=null){try{List<ConversationRecord> chats=projectStore.loadConversations(record.getId());ConversationRecord chat=chats.isEmpty()?projectStore.createConversation(record.getId(),"新对话"):chats.get(0);if(chats.isEmpty())projectStore.setConversationMode(record.getId(),chat.getId(),workspaceMode);activateConversation(record,chat);}catch(Exception ex){showError("打开项目失败",ex);}return;}
+        if(!loadingWorkspace&&record!=null){try{List<ConversationRecord> chats=projectStore.loadStartedConversations(record.getId());if(chats.isEmpty())startConversationIn(record);else activateConversation(record,chats.get(0));}catch(Exception ex){showError("打开项目失败",ex);}return;}
 
         if (record == null) {
             return;
@@ -2246,11 +2373,8 @@ public class MainFrame extends JFrame {
     private void loadProjectConversations(ProjectRecord project) {
         try {
             List<ConversationRecord> conversations = projectStore.loadConversations(project.getId());
-            if (conversations.isEmpty()) {
-                conversations.add(projectStore.createConversation(project.getId(), "新对话"));
-            }
-            currentConversation = conversations.get(0);
-            refreshConversationList(conversations, currentConversation.getId());
+            currentConversation = conversations.isEmpty() ? null : conversations.get(0);
+            refreshConversationList(conversations, currentConversation == null ? null : currentConversation.getId());
             loadCurrentConversation();
         } catch (Exception ex) {
             currentConversation = null;
@@ -2321,12 +2445,9 @@ public class MainFrame extends JFrame {
             saveConversationState();
             projectStore.archiveConversation(currentProject.getId(), deleted.getId());
             List<ConversationRecord> conversations = modeConversations(currentProject.getId());
-            if (conversations.isEmpty()) {
-                conversations.add(projectStore.createConversation(currentProject.getId(), "新对话"));
-            }
-            currentConversation = conversations.get(0);
+            currentConversation = conversations.isEmpty() ? null : conversations.get(0);
             loadCurrentConversation();
-            refreshConversationList(conversations, currentConversation.getId());
+            refreshConversationList(conversations, currentConversation == null ? null : currentConversation.getId());
             clearAiResult();
             updateConversationArea();
             setStatus("已删除对话，可在回收站恢复：" + deleted.getTitle());
@@ -2501,6 +2622,7 @@ public class MainFrame extends JFrame {
                         currentProject = projectStore.addOrUpdateProject(projectRoot);
                     }
                     setTreeRoot(get(), expandedPaths);
+                    sidebarScannedRoot = projectRoot;
                     projectLabel.setText("项目路径：" + projectRoot.getAbsolutePath());
                     projectLabel.setToolTipText(projectRoot.getAbsolutePath());
                     generateButton.setEnabled(true);
@@ -2735,7 +2857,7 @@ public class MainFrame extends JFrame {
             return openWithMenu;
         }
         final File selectedFile = node.getFile();
-        JMenuItem internalEditorItem = new JMenuItem("东安智码内置编辑器");
+        JMenuItem internalEditorItem = new JMenuItem("东曜·灵犀内置编辑器");
         internalEditorItem.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -3090,9 +3212,15 @@ public class MainFrame extends JFrame {
             return;
         }
         try {
-            config = dialog.getConfig();
-            config.save();
-            syncThinkingCheckboxes();
+            AppConfig updated = dialog.getConfig();
+            if (anyConversationRunning() && (!updated.getModel().equals(config.getModel())
+                    || !updated.getApiBaseUrl().equals(config.getApiBaseUrl())
+                    || !updated.getApiKey().equals(config.getApiKey()))) {
+                setStatus("请先结束正在执行的任务，再更改模型连接。");
+                return;
+            }
+            ModelConnectionHistory.remember(updated, config);
+            saveSharedModelConfig(updated);
             setStatus("设置已保存：" + config.getApiBaseUrl() + " / " + config.getModel());
             auditLogger.log("settings_saved", "baseUrl=" + config.getApiBaseUrl() + " model=" + config.getModel()
                     + " timeoutSeconds=" + config.getTimeoutSeconds());
@@ -3345,11 +3473,24 @@ public class MainFrame extends JFrame {
         }
         List<FileNode> selectedNodes = LocalKnowledge.strict()?java.util.Collections.emptyList():collectSelectedFileNodes();
         if (!ensureModelConfigured()) return;
+        if (currentConversation == null) {
+            try {
+                currentConversation = projectStore.createConversation(currentProject.getId(), "新对话", workspaceMode);
+                conversationWorkspaces.put(workspaceKey(), this);
+                List<File> staged = codingAttachments.takeForSend();
+                codingAttachments.setScope(workspaceKey());
+                codingAttachments.restore(workspaceKey(), staged);
+            } catch (IOException ex) {
+                showError("无法保存新对话", ex);
+                return;
+            }
+        }
         requirementArea.setText("");
         if(LocalKnowledge.strict())generateKnowledgeAnswer(requirement);else generateAuto(requirement, selectedNodes);
     }
 
     private void generateKnowledgeAnswer(final String question){
+        ((ConversationTextPane) conversationArea).followNewMessages();
         appendConversationMessage("user",question,new ArrayList<String>(),new ArrayList<String>(),false);
         final ConversationMessage answer=appendConversationMessage("assistant","正在检索知识库…",new ArrayList<String>(),new ArrayList<String>(),true);
         answer.setTaskStatus("running");answer.setThinkingRequested(config.isThinkingEnabled());answer.setThinkingRunning(config.isThinkingEnabled());
@@ -3359,7 +3500,7 @@ public class MainFrame extends JFrame {
             protected String doInBackground()throws Exception{
                 found=KnowledgeIndex.search(KnowledgeLibrary.home(),question,true);
                 if(found.citations.isEmpty())return "知识库中未找到足够依据。请补充资料或使用更具体的关键词。";
-                OpenAiCompatibleClient client=new OpenAiCompatibleClient(requestConfig);
+                OpenAiCompatibleClient client=contextClient(requestConfig, false);
                 client.setReasoningListener(delta->SwingUtilities.invokeLater(()->{if(!isDone()){answer.setThinkingContent(answer.getThinkingContent()+delta);updateConversationArea();}}));
                 return client.knowledgeChatStream(question,found.context,delta->publish(delta));
             }
@@ -3375,6 +3516,7 @@ public class MainFrame extends JFrame {
             return;
         }
 
+        ((ConversationTextPane) conversationArea).followNewMessages();
         appendConversationMessage("user", requirement, selectedNodePathList(selectedNodes), new ArrayList<String>(), false);
         final ConversationMessage resultMessage = appendConversationMessage("assistant", "修改模式正在读取文件...",
                 new ArrayList<String>(), new ArrayList<String>(), false);
@@ -3402,7 +3544,7 @@ public class MainFrame extends JFrame {
                 trace.add(new AgentTraceStep(0, "selectedContext", selectedFilePathList(selectedFiles).toString(),
                         "已读取修改上下文"));
                 trace.add(modelStreamTrace);
-                OpenAiCompatibleClient client = new OpenAiCompatibleClient(config);
+                OpenAiCompatibleClient client = contextClient(config, false);
                 client.setWorkspaceMode(workspaceMode);
                 return generateAndValidateChanges(client, requirement, selectedFiles, conversationContext,
                         steps, trace, new OpenAiCompatibleClient.StreamListener() {
@@ -3482,6 +3624,7 @@ public class MainFrame extends JFrame {
         if (!ensureModelConfigured()) return;
         final List<FileNode> selectedNodes = collectSelectedFileNodes();
         final String conversationContext = buildConversationContext();
+        ((ConversationTextPane) conversationArea).followNewMessages();
         appendConversationMessage("user", message, selectedNodePathList(selectedNodes), new ArrayList<String>(), false);
         final ConversationMessage streamingMessage = appendConversationMessage("assistant", "", new ArrayList<String>(),
                 new ArrayList<String>(), true);
@@ -3503,7 +3646,7 @@ public class MainFrame extends JFrame {
                     selectedFiles = contextReader.readSelectedFiles(selectedNodes);
                 }
                 requestMetrics = modelRequestMetrics(message, selectedFiles, conversationContext);
-                return new OpenAiCompatibleClient(config).chatStream(message, selectedFiles, conversationContext,
+                return contextClient(config, false).chatStream(message, selectedFiles, conversationContext,
                         new OpenAiCompatibleClient.StreamListener() {
                             @Override
                             public void onDelta(String delta) {
@@ -3578,6 +3721,7 @@ public class MainFrame extends JFrame {
         final AppConfig requestConfig = config;
         databaseSessionState.beginUserGoal(question);
         final String conversationContext = buildDatabaseConversationContext();
+        ((ConversationTextPane) databaseConversationArea).followNewMessages();
         appendDatabaseConversationMessage("user", question, MessageAttachmentTray.names(messageFiles),
                 new ArrayList<String>(), false);
         final ConversationMessage resultMessage = appendDatabaseConversationMessage("assistant",
@@ -3607,7 +3751,7 @@ public class MainFrame extends JFrame {
                 boolean useLoopDatabaseAgent = true;
                 if (useLoopDatabaseAgent) {
                     File artifactDirectory = new File(AppConfig.DEFAULT_FILE.getParentFile(), "database-artifacts");
-                    OpenAiCompatibleClient databaseClient = new OpenAiCompatibleClient(requestConfig);
+                    OpenAiCompatibleClient databaseClient = contextClient(requestConfig, true);
                     databaseClient.setResponsePreviewListener((text, chars) -> {
                         if (isCancelled()) return;
                         answerPreview = text; receivedChars = chars;
@@ -3648,7 +3792,7 @@ public class MainFrame extends JFrame {
                     return loopResult.getAnswer();
                 }
                 DatabaseQueryService database = new DatabaseQueryService(config);
-                OpenAiCompatibleClient aiClient = new OpenAiCompatibleClient(config);
+                OpenAiCompatibleClient aiClient = contextClient(config, true);
                 String connectionInfo = database.testConnection();
                 steps.add("实测数据库连接成功：" + connectionInfo);
                 trace.add(new AgentTraceStep(0, "databaseConnection", "connected", connectionInfo));
@@ -4320,6 +4464,7 @@ public class MainFrame extends JFrame {
         final String conversationContext = buildConversationContext()+"\n"+extensionContext;
         List<String> references = selectedNodePathList(selectedNodes);
         references.addAll(MessageAttachmentTray.names(messageFiles));
+        ((ConversationTextPane) conversationArea).followNewMessages();
         appendConversationMessage("user", requirement, references, new ArrayList<String>(), false);
         final ConversationMessage resultMessage = appendConversationMessage("assistant", "",
                 new ArrayList<String>(), new ArrayList<String>(), false);
@@ -4387,7 +4532,7 @@ public class MainFrame extends JFrame {
 
             @Override
             protected AutoResult doInBackground() throws Exception {
-                OpenAiCompatibleClient client = new OpenAiCompatibleClient(requestConfig);
+                OpenAiCompatibleClient client = contextClient(requestConfig, false);
                 client.setWorkspaceMode(workspaceMode);
                 client.setResponsePreviewListener((text, chars) -> {
                     if (isCancelled()) return;
@@ -4412,7 +4557,8 @@ public class MainFrame extends JFrame {
                 publish("AI 正在判断如何处理本次需求...");
                 // The agent itself plans from the actual tools and observations. A separate LLM
                 // classification pass was both redundant and a source of incorrect routing.
-                String intentName = com.company.aicoding.office.OfficeTools.isOfficeRequest(requirement)||!com.company.aicoding.office.OfficeTemplates.guidance("office".equals(workspaceMode)?officeTemplate:"").isEmpty()?"inspect":AgentIntentResolver.isExecutionRequest(requirement)
+                String intentName = com.company.aicoding.extension.SkillDraft.isCreationRequest(requirement)
+                        || com.company.aicoding.office.OfficeTools.isOfficeRequest(requirement)||!com.company.aicoding.office.OfficeTemplates.guidance("office".equals(workspaceMode)?officeTemplate:"").isEmpty()?"inspect":AgentIntentResolver.isExecutionRequest(requirement)
                         ? "execute"
                         : (AgentIntentResolver.isExplicitModificationRequest(requirement) ? "modify" : "inspect");
                 agentSteps.add("任务由 AI 自主规划" + ("modify".equals(intentName)
@@ -5023,6 +5169,12 @@ public class MainFrame extends JFrame {
 
     private String executeAgentTool(AgentAction action)throws IOException{
         String name=action.getAction();
+        if (com.company.aicoding.extension.SkillDraft.TOOL.equals(name)) {
+            String path = com.company.aicoding.extension.SkillDraft.relativePath(action);
+            if (!confirmAgentOperation("保存 Skill 草稿", path + "\n\n" + safeText(action.getMessage())
+                    + "\n\n" + safeText(action.getInput()))) return "未执行：用户拒绝保存 Skill 草稿。";
+            return agentToolRegistry.execute(projectRoot, action);
+        }
         if(name.startsWith("mcp")){
             if(!mcpEnabled)return "未执行：用户尚未在输入区启用MCP。";
             if(!confirmAgentOperation("MCP工具访问",name+"\n"+safeText(action.getQuery())))return "未执行：用户拒绝MCP操作。";
@@ -5031,9 +5183,10 @@ public class MainFrame extends JFrame {
             if(action.getPaths().size()==1&&officePreview!=null&&officePreview.isNativeEditing(com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0))))return "未执行：用户正在Office原生窗口编辑此文件，请先保存并结束原生编辑会话，避免模型与用户覆盖彼此的修改。";
             if(com.company.aicoding.office.OfficeCreationTools.requiresApproval(action)&&!confirmAgentOperation("办公文件操作",name+"\n"+action.getPaths()+"\n"+safeText(action.getQuery())))return "未执行：用户拒绝办公文件操作。";
             String result=agentToolRegistry.execute(projectRoot,action);
-            if(action.getPaths().size()==1&&(name.equals("officeWrite")||name.equals("officePreview")||name.equals("officeCreateFromTemplate")||name.equals("officeCom"))){File file=com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0));RecentDocuments.record(file,name.equals("officePreview")?"预览":"生成/修改");}
-            if((name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||name.equals("officeCom"))&&action.getPaths().size()==1){final String outputPath=action.getPaths().get(0);final File outputRoot=projectRoot;SwingUtilities.invokeLater(()->{if(projectRoot!=outputRoot)return;for(int n=conversationMessages.size()-1;n>=0;n--){ConversationMessage msg=conversationMessages.get(n);if(!"user".equals(msg.getRole())){List<String> outputs=new ArrayList<>(msg.getChangedPaths());if(!outputs.contains(outputPath)){outputs.add(outputPath);msg.setChangedPaths(outputs);saveConversationState();updateConversationArea();}break;}}});}
-            if(name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||name.equals("officeAssets")){final File root=projectRoot;new SwingWorker<FileNode,Void>(){protected FileNode doInBackground()throws Exception{return projectScanner.scan(root);}protected void done(){if(projectRoot!=root)return;try{setTreeRoot(get());}catch(Exception ignored){}}}.execute();}
+            boolean presentationSaved = name.equals("officePresentation") && result.startsWith("办公文件已保存：");
+            if(action.getPaths().size()==1&&(name.equals("officeWrite")||name.equals("officePreview")||name.equals("officeCreateFromTemplate")||presentationSaved||name.equals("officeCom"))){File file=com.company.aicoding.office.OfficeTools.resolve(projectRoot,action.getPaths().get(0));RecentDocuments.record(file,name.equals("officePreview")?"预览":"生成/修改");}
+            if((name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||presentationSaved||name.equals("officeCom"))&&action.getPaths().size()==1){final String outputPath=action.getPaths().get(0);final File outputRoot=projectRoot;SwingUtilities.invokeLater(()->{if(projectRoot!=outputRoot)return;for(int n=conversationMessages.size()-1;n>=0;n--){ConversationMessage msg=conversationMessages.get(n);if(!"user".equals(msg.getRole())){List<String> outputs=new ArrayList<>(msg.getChangedPaths());if(!outputs.contains(outputPath)){outputs.add(outputPath);msg.setChangedPaths(outputs);saveConversationState();updateConversationArea();}break;}}});}
+            if(name.equals("officeWrite")||name.equals("officeCreateFromTemplate")||presentationSaved||name.equals("officeAssets")){final File root=projectRoot;new SwingWorker<FileNode,Void>(){protected FileNode doInBackground()throws Exception{return projectScanner.scan(root);}protected void done(){if(projectRoot!=root)return;try{setTreeRoot(get());}catch(Exception ignored){}}}.execute();}
             if(name.equals("officeRender")&&result.startsWith("PDF预览已生成：")){File pdf=new File(projectRoot,result.substring("PDF预览已生成：".length()));RecentDocuments.record(pdf,"生成/修改");}
             return result;
         }
@@ -5697,14 +5850,330 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void addModelLabel(JPanel buttons) {
-        JLabel model = new JLabel("千问 3.8", javax.swing.SwingConstants.RIGHT);
-        model.setForeground(MUTED_TEXT_COLOR);
-        model.setFont(model.getFont().deriveFont(UIScale.scale(10f)));
-        model.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 0));
-        buttons.add(model);
+    private String contextConversationKey(boolean database) {
+        if (!database) return workspaceKey();
+        return currentDatabaseConversation == null ? null : DATABASE_CONVERSATION_SCOPE + "/" + currentDatabaseConversation.getId();
     }
 
+    private OpenAiCompatibleClient contextClient(AppConfig requestConfig, boolean database) {
+        OpenAiCompatibleClient client = new OpenAiCompatibleClient(requestConfig);
+        String key = contextConversationKey(database);
+        client.setContextUsageListener(usage -> SwingUtilities.invokeLater(() -> {
+            if (key != null && key.equals(contextConversationKey(database))) {
+                contextUsage.put(key, usage);
+                refreshContextIndicator(database);
+            }
+        }));
+        return client;
+    }
+
+    private ContextUsageButton createContextButton(boolean database) {
+        ContextUsageButton button = new ContextUsageButton();
+        if (database) databaseContextButton = button;
+        else codingContextButton = button;
+        button.addActionListener(e -> showContextUsage(button, database));
+        return button;
+    }
+
+    private void refreshContextIndicator(boolean database) {
+        ContextUsageButton button = database ? databaseContextButton : codingContextButton;
+        if (button == null) return;
+        RequestContextManager.Usage usage = contextUsage.get(contextConversationKey(database));
+        if (usage == null) {
+            String history = database ? databaseConversationSummary : conversationSummary;
+            List<ConversationMessage> messages = database ? databaseConversationMessages : conversationMessages;
+            if (!messages.isEmpty()) history = contextSummary(history, messages, contextCheckpoint(database), database);
+            usage = RequestContextManager.Usage.estimate(config, history, "");
+        }
+        button.setUsage(usage);
+    }
+
+    private void showContextUsage(ContextUsageButton button, boolean database) {
+        String key = contextConversationKey(database);
+        String history = database ? buildDatabaseConversationContext() : buildConversationContext();
+        JTextArea editor = database ? databaseRequirementArea : requirementArea;
+        String draft = editor == null ? "" : editor.getText();
+        RequestContextManager.Usage usage = contextUsage.get(key);
+        if (usage == null) usage = RequestContextManager.Usage.estimate(config, history, draft);
+        button.setUsage(usage);
+        JPopupMenu popup = new JPopupMenu();
+        JButton compact = new JButton("压缩上下文");
+        compact.setAlignmentX(Component.LEFT_ALIGNMENT);
+        List<ConversationMessage> messages = database ? databaseConversationMessages : conversationMessages;
+        compact.setEnabled(key != null && !compactingContexts.contains(key) && messages.size() > 2 && (currentWorker == null || currentWorker.isDone()));
+        compact.addActionListener(e -> {
+            popup.setVisible(false);
+            compactConversationContext(database);
+        });
+        popup.add(new ContextUsagePanel(usage, RequestContextManager.estimatedTextTokens(history),
+                RequestContextManager.estimatedTextTokens(draft), compact));
+        Dimension size = popup.getPreferredSize();
+        popup.show(button, Math.min(0, button.getWidth() - size.width), -size.height);
+    }
+
+    private void compactConversationContext(boolean database) {
+        String key = contextConversationKey(database);
+        if (key == null || (currentWorker != null && !currentWorker.isDone())) return;
+        List<ConversationMessage> messages = database ? databaseConversationMessages : conversationMessages;
+        if (messages.size() <= 2) return;
+        String projectId = database ? DATABASE_CONVERSATION_SCOPE : currentProject.getId();
+        String conversationId = database ? currentDatabaseConversation.getId() : currentConversation.getId();
+        long priorCheckpoint = contextCheckpoint(database);
+        long checkpoint = messages.get(messages.size() - 2).getTimestamp();
+        if (checkpoint <= priorCheckpoint || !compactingContexts.add(key)) return;
+        StringBuilder history = new StringBuilder(compactedContext(database));
+        for (int i = Math.max(0, messages.size() - 30); i < messages.size() - 2; i++) {
+            ConversationMessage message = messages.get(i);
+            if (message.getTimestamp() < priorCheckpoint) continue;
+            history.append('\n').append("user".equals(message.getRole()) ? "[用户] " : "[助手] ")
+                    .append(oneLine(message.getContent(), 600));
+            if (!message.getSelectedPaths().isEmpty()) history.append(" 参考：").append(compactReferencePaths(message.getSelectedPaths()));
+            if (!message.getChangedPaths().isEmpty()) history.append(" 修改：").append(compactReferencePaths(message.getChangedPaths()));
+        }
+        String original = history.toString().trim();
+        AppConfig requestConfig = config;
+        setStatus("正在用模型压缩旧对话…");
+        new SwingWorker<String, Void>() {
+            private boolean localFallback;
+
+            @Override protected String doInBackground() throws Exception {
+                try {
+                    return new OpenAiCompatibleClient(requestConfig).summarizeConversationHistory(original);
+                } catch (IOException | RuntimeException ex) {
+                    localFallback = true;
+                    return RequestContextManager.summarize(original, 950);
+                }
+            }
+
+            @Override protected void done() {
+                compactingContexts.remove(key);
+                if (!key.equals(contextConversationKey(database))) return;
+                List<ConversationMessage> current = database ? databaseConversationMessages : conversationMessages;
+                if (current != messages) return;
+                try {
+                    String summary = get();
+                    projectStore.saveContextCheckpoint(projectId, conversationId, checkpoint, summary);
+                    contextCheckpoints.put(key, checkpoint);
+                    compactedContexts.put(key, summary);
+                    contextUsage.remove(key);
+                    refreshContextIndicator(database);
+                    setStatus(localFallback ? "模型摘要不可用，已用本地摘录压缩旧对话。" : "旧对话已由模型归纳。");
+                    ContextUsageButton button = database ? databaseContextButton : codingContextButton;
+                    if (button != null && button.isShowing() && visibleWorkspace == MainFrame.this) showContextUsage(button, database);
+                } catch (Exception ex) {
+                    setStatus("压缩上下文失败：" + unwrap(ex).getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private String compactedContext(boolean database) {
+        String key = contextConversationKey(database);
+        if (key == null) return "";
+        String projectId = database ? DATABASE_CONVERSATION_SCOPE : currentProject.getId();
+        String conversationId = database ? currentDatabaseConversation.getId() : currentConversation.getId();
+        return compactedContexts.computeIfAbsent(key, ignored -> projectStore.loadCompactedContext(projectId, conversationId));
+    }
+
+    private long contextCheckpoint(boolean database) {
+        String key = contextConversationKey(database);
+        if (key == null) return 0;
+        String projectId = database ? DATABASE_CONVERSATION_SCOPE : currentProject.getId();
+        String conversationId = database ? currentDatabaseConversation.getId() : currentConversation.getId();
+        return contextCheckpoints.computeIfAbsent(key, ignored -> projectStore.loadContextCheckpoint(projectId, conversationId));
+    }
+
+    private int historyStart(List<ConversationMessage> messages, long checkpoint) {
+        int start = Math.max(0, messages.size() - 8);
+        while (start < messages.size() - 2 && messages.get(start).getTimestamp() < checkpoint) start++;
+        return start;
+    }
+
+    private String contextSummary(String summary, List<ConversationMessage> messages, long checkpoint, boolean database) {
+        if (checkpoint > 0) {
+            String compacted = compactedContext(database);
+            if (!compacted.isEmpty()) {
+                int end = Math.max(0, messages.size() - 8);
+                StringBuilder additions = new StringBuilder();
+                for (int i = Math.max(0, end - 12); i < end; i++) {
+                    ConversationMessage item = messages.get(i);
+                    if (item.getTimestamp() < checkpoint) continue;
+                    additions.append("\n").append("user".equals(item.getRole()) ? "[用户] " : "[助手] ")
+                            .append(oneLine(item.getContent(), 180));
+                }
+                return compacted + additions;
+            }
+        }
+        if (checkpoint > 0 && messages.get(Math.max(0, messages.size() - 20)).getTimestamp() < checkpoint) {
+            return RequestContextManager.summarize(summary, 1100);
+        }
+        return summary;
+    }
+
+    private static final String MANAGE_MODELS = "管理模型历史…";
+    private static final String NO_MODEL_SELECTED = "未配置模型";
+    private final List<JComboBox<Object>> modelSelectors = new ArrayList<>();
+    private boolean refreshingModelSelectors;
+
+    static void showDesktopMascot() {
+        showDesktopMascot(null);
+    }
+
+    static void previewMascotDrag(java.awt.Point corner, long time) {
+        if (visibleWorkspace != null) DesktopMascot.previewDrag(() -> visibleWorkspace.config, corner, time);
+    }
+
+    static JCheckBoxMenuItem mascotThinkingMenuItem() {
+        return visibleWorkspace == null ? null
+                : DesktopMascot.thinkingMenuItem(() -> visibleWorkspace.config);
+    }
+
+    static void openMascotChat() {
+        if (visibleWorkspace != null) DesktopMascot.open(() -> visibleWorkspace.config);
+    }
+
+    static void showDesktopMascot(java.awt.Point location) {
+        if (visibleWorkspace != null) DesktopMascot.show(() -> visibleWorkspace.config, location);
+    }
+
+    private void addModelSelector(JPanel buttons) {
+        JComboBox<Object> models = new JComboBox<>();
+        models.getAccessibleContext().setAccessibleName("模型");
+        models.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value,
+                                                                     int index, boolean selected, boolean focused) {
+                Object label = index < 0 && value instanceof ModelConnectionHistory.Entry
+                        ? ((ModelConnectionHistory.Entry) value).getModel() : value;
+                return super.getListCellRendererComponent(list, label, index, selected, focused);
+            }
+        });
+        models.addActionListener(event -> {
+            if (refreshingModelSelectors) return;
+            Object selected = models.getSelectedItem();
+            if (MANAGE_MODELS.equals(selected)) {
+                refreshModelSelectors();
+                SwingUtilities.invokeLater(this::manageModelHistory);
+            } else if (selected instanceof ModelConnectionHistory.Entry) {
+                switchModel((ModelConnectionHistory.Entry) selected);
+            }
+        });
+        modelSelectors.add(models);
+        refreshModelSelectors();
+        buttons.add(models);
+    }
+
+    private List<ModelConnectionHistory.Entry> modelHistoryEntries() throws IOException {
+        List<ModelConnectionHistory.Entry> entries = ModelConnectionHistory.load();
+        ModelConnectionHistory.Entry current = ModelConnectionHistory.current(config);
+        if (current != null && !entries.contains(current)) entries.add(0, current);
+        return entries;
+    }
+
+    private void refreshModelSelectors() {
+        List<ModelConnectionHistory.Entry> entries;
+        try {
+            entries = modelHistoryEntries();
+        } catch (IOException ex) {
+            ModelConnectionHistory.Entry current = ModelConnectionHistory.current(config);
+            entries = new ArrayList<>();
+            if (current != null) entries.add(current);
+        }
+        Object current = NO_MODEL_SELECTED;
+        for (ModelConnectionHistory.Entry entry : entries) {
+            if (entry.matches(config)) {
+                current = entry;
+                break;
+            }
+        }
+        refreshingModelSelectors = true;
+        try {
+            for (JComboBox<Object> selector : modelSelectors) {
+                DefaultComboBoxModel<Object> options = new DefaultComboBoxModel<>();
+                if (NO_MODEL_SELECTED.equals(current)) options.addElement(current);
+                for (ModelConnectionHistory.Entry entry : entries) options.addElement(entry);
+                options.addElement(MANAGE_MODELS);
+                options.setSelectedItem(current);
+                selector.setModel(options);
+                selector.setToolTipText(current.toString());
+                int padding = uiDimension(35, 32).width;
+                int width = selector.getFontMetrics(selector.getFont()).stringWidth(config.getModel()) + padding;
+                selector.setPreferredSize(uiDimension(112, 32));
+                int preferredWidth = Math.max(selector.getPreferredSize().width, Math.min(uiDimension(300, 32).width, width));
+                selector.setPreferredSize(new Dimension(preferredWidth, selector.getPreferredSize().height));
+            }
+        } finally {
+            refreshingModelSelectors = false;
+        }
+    }
+
+    private void saveSharedModelConfig(AppConfig updated) throws IOException {
+        updated.save();
+        java.util.Set<MainFrame> workspaces = new java.util.LinkedHashSet<>(conversationWorkspaces.values());
+        workspaces.add(this);
+        for (MainFrame workspace : workspaces) {
+            workspace.config = updated;
+            workspace.refreshModelSelectors();
+            workspace.syncThinkingCheckboxes();
+        }
+    }
+
+    private void switchModel(ModelConnectionHistory.Entry entry) {
+        if (entry.matches(config)) return;
+        try {
+            if (anyConversationRunning()) {
+                setStatus("请先结束正在执行的任务，再切换模型。");
+                return;
+            }
+            saveSharedModelConfig(entry.applyTo(config));
+            setStatus("已切换模型：" + config.getModel());
+        } catch (IOException ex) {
+            showError("切换模型失败", ex);
+        } finally {
+            refreshModelSelectors();
+        }
+    }
+
+    private void manageModelHistory() {
+        try {
+            List<ModelConnectionHistory.Entry> entries = modelHistoryEntries();
+            if (entries.isEmpty()) {
+                JOptionPane.showMessageDialog(applicationHost, "暂无模型记录。可在模型设置中添加连接。");
+                return;
+            }
+            JList<ModelConnectionHistory.Entry> list = new JList<>(entries.toArray(new ModelConnectionHistory.Entry[0]));
+            list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+            list.setSelectedIndex(0);
+            JScrollPane scroll = new JScrollPane(list);
+            scroll.setPreferredSize(uiDimension(480, 210));
+            int result = JOptionPane.showOptionDialog(applicationHost, scroll, "模型历史",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                    new String[]{"删除选中记录", "关闭"}, "关闭");
+            ModelConnectionHistory.Entry selected = list.getSelectedValue();
+            if (result != 0 || selected == null) return;
+            boolean active = selected.matches(config);
+            if (active && anyConversationRunning()) {
+                setStatus("请先结束正在执行的任务，再删除当前模型。");
+                return;
+            }
+            entries.remove(selected);
+            String note = !active ? "" : entries.isEmpty()
+                    ? "\n删除后请到模型设置中重新添加连接。" : "\n删除后会切换到列表中的下一条可用记录。";
+            if (JOptionPane.showConfirmDialog(applicationHost, "删除 " + selected + "？" + note,
+                    "删除模型记录", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            if (active) {
+                AppConfig replacement = entries.isEmpty()
+                        ? config.withModelConnection("", "", "") : entries.get(0).applyTo(config);
+                saveSharedModelConfig(replacement);
+            }
+            ModelConnectionHistory.remove(selected);
+            java.util.Set<MainFrame> workspaces = new java.util.LinkedHashSet<>(conversationWorkspaces.values());
+            workspaces.add(this);
+            for (MainFrame workspace : workspaces) workspace.refreshModelSelectors();
+            setStatus("已删除模型记录");
+        } catch (IOException ex) {
+            showError("管理模型历史失败", ex);
+        }
+    }
     private void openOfficePreview(File file,boolean explicit){
         if(officePreview==null)return;
         officePreview.setProjectRoot(projectRoot);
@@ -6189,9 +6658,14 @@ public class MainFrame extends JFrame {
         message.setAgentSteps(agentSteps);
         message.setAgentTrace(agentTrace);
         message.setApplied(applied);
+        boolean firstUserMessage = conversationMessages.isEmpty() && "user".equals(role);
         conversationMessages.add(message);
         updateConversationTitleFromFirstUserMessage(message);
         saveConversationState();
+        if (firstUserMessage && currentConversation != null) {
+            refreshConversationList(projectStore.loadStartedConversations(currentProject.getId()), currentConversation.getId());
+            refreshAssistantSidebar();
+        }
         updateConversationArea();
         return message;
     }
@@ -6251,6 +6725,49 @@ public class MainFrame extends JFrame {
         updateConversationArea();
     }
 
+    private void appendUserMessageActions(StyledDocument document, ConversationMessage message,
+                                          JTextArea composer) throws BadLocationException {
+        String content = message.getContent();
+        if (content == null || content.trim().isEmpty()) return;
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, UIScale.scale(5), 0));
+        actions.setOpaque(false);
+        JButton copy = new JButton("复制");
+        JButton edit = new JButton("编辑");
+        for (JButton action : Arrays.asList(copy, edit)) {
+            styleLinkButton(action);
+            action.setFont(action.getFont().deriveFont(uiFontSize(12)));
+            actions.add(action);
+        }
+        copy.addActionListener(event -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(content), null);
+            setStatus("已复制消息");
+        });
+        edit.addActionListener(event -> {
+            if (!composer.isEditable() || !composer.isEnabled()) {
+                setStatus("请等当前任务结束后再编辑消息。");
+                return;
+            }
+            String draft = composer.getText();
+            if (!draft.trim().isEmpty() && !draft.equals(content)
+                    && JOptionPane.showConfirmDialog(applicationHost, "用这条历史消息替换当前草稿？",
+                    "编辑消息", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            composer.setText(content);
+            composer.setCaretPosition(composer.getDocument().getLength());
+            composer.requestFocusInWindow();
+        });
+
+        int start = document.getLength();
+        SimpleAttributeSet component = new SimpleAttributeSet();
+        StyleConstants.setComponent(component, actions);
+        document.insertString(start, " ", component);
+        document.insertString(document.getLength(), "\n", null);
+        SimpleAttributeSet paragraph = new SimpleAttributeSet();
+        paragraph.addAttribute("userBubble", false);
+        StyleConstants.setAlignment(paragraph, StyleConstants.ALIGN_RIGHT);
+        StyleConstants.setRightIndent(paragraph, UIScale.scale(12f));
+        document.setParagraphAttributes(start, 2, paragraph, true);
+    }
+
     private void styleUserBubble(StyledDocument document, int start, int bodyEnd) throws BadLocationException {
         SimpleAttributeSet outside=new SimpleAttributeSet();outside.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(start,document.getLength()-start,outside,false);
         while(bodyEnd>start && "\n".equals(document.getText(bodyEnd-1,1)))bodyEnd--;
@@ -6292,6 +6809,7 @@ public class MainFrame extends JFrame {
     }
 
     private void updateConversationArea() {
+        refreshContextIndicator(false);
         if (conversationArea == null) {
             return;
         }
@@ -6354,7 +6872,10 @@ public class MainFrame extends JFrame {
                     alignment.addAttribute(ConversationTextPane.USER_MESSAGE_WIDTH,userMessage?userMessagePreferredWidth(conversationArea,document,messageStart,userBodyEnd):-1f);
                     StyleConstants.setRightIndent(alignment,UIScale.scale(12f));
                     document.setParagraphAttributes(messageStart, document.getLength() - messageStart, alignment, false);
-                    if(userMessage)styleUserBubble(document,messageStart,userBodyEnd);
+                    if (userMessage) {
+                        styleUserBubble(document, messageStart, userBodyEnd);
+                        appendUserMessageActions(document, message, requirementArea);
+                    }
                 }
             }
         } catch (BadLocationException ex) {
@@ -6399,7 +6920,7 @@ public class MainFrame extends JFrame {
             JButton link=new JButton("文件："+target.getName());link.setToolTipText(target.getAbsolutePath());link.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,scaledRichTextSize(12)));link.setForeground(new Color(37,99,185));link.setBackground(new Color(232, 238, 248));link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             link.addActionListener(e->{try{if(!target.isFile())throw new IOException("文件不存在或已移动："+target);Desktop.getDesktop().open(target);}catch(Exception ex){showError("打开文件失败",ex);}});
             JPopupMenu menu=new JPopupMenu();JMenuItem folder=new JMenuItem("打开所在位置");folder.addActionListener(e->{try{if(System.getProperty("os.name").toLowerCase().contains("win"))new ProcessBuilder("explorer.exe","/select,",target.getAbsolutePath()).start();else Desktop.getDesktop().open(target.getParentFile());}catch(Exception ex){showError("打开所在位置失败",ex);}});menu.add(folder);
-            JMenu with=new JMenu("打开方式");JMenuItem preview=new JMenuItem("东安智码内置预览");preview.addActionListener(e->openOfficePreview(target,true));preview.setEnabled(OfficePreviewPanel.supports(target));with.add(preview);for(final ExternalEditor editor:discoverExternalEditors()){JMenuItem item=new JMenuItem(editor.name);item.addActionListener(e->openWithExecutable(target,editor.executable,editor.name));with.add(item);}JMenuItem system=new JMenuItem("更多软件…");system.addActionListener(e->showSystemOpenWithPicker(target));with.add(system);menu.add(with);link.setComponentPopupMenu(menu);
+            JMenu with=new JMenu("打开方式");JMenuItem preview=new JMenuItem("东曜·灵犀内置预览");preview.addActionListener(e->openOfficePreview(target,true));preview.setEnabled(OfficePreviewPanel.supports(target));with.add(preview);for(final ExternalEditor editor:discoverExternalEditors()){JMenuItem item=new JMenuItem(editor.name);item.addActionListener(e->openWithExecutable(target,editor.executable,editor.name));with.add(item);}JMenuItem system=new JMenuItem("更多软件…");system.addActionListener(e->showSystemOpenWithPicker(target));with.add(system);menu.add(with);link.setComponentPopupMenu(menu);
             SimpleAttributeSet component=new SimpleAttributeSet();StyleConstants.setComponent(component,link);document.insertString(document.getLength(),"\n",null);document.insertString(document.getLength()," ",component);document.insertString(document.getLength(),"\n",null);
         }
     }
@@ -6520,7 +7041,7 @@ public class MainFrame extends JFrame {
         return style;
     }
 
-    private int scaledRichTextSize(int size) {
+    static int scaledRichTextSize(int size) {
         // StyledDocument does not inherit FlatLaf's normal component scaling.
         // Apply the same user scale so chat and trace text stay readable on Win10 HiDPI displays.
         return Math.max(size, Math.round(size * UIScale.getUserScaleFactor()));
@@ -6623,7 +7144,7 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void appendMarkdownInline(StyledDocument document, String line, SimpleAttributeSet normal,
+    static void appendMarkdownInline(StyledDocument document, String line, SimpleAttributeSet normal,
                                       SimpleAttributeSet bold, SimpleAttributeSet code) throws BadLocationException {
         Pattern pattern = Pattern.compile("(\\*\\*|__)(.+?)\\1|`([^`]+)`");
         Matcher matcher = pattern.matcher(line == null ? "" : line);
@@ -6843,6 +7364,17 @@ public class MainFrame extends JFrame {
         }
         databaseConversationMessages = new ArrayList<ConversationMessage>();
         databaseConversationSummary = "";
+        String key = contextConversationKey(true);
+        if (key != null) {
+            try {
+                projectStore.saveContextCheckpoint(DATABASE_CONVERSATION_SCOPE, currentDatabaseConversation.getId(), 0);
+            } catch (IOException ex) {
+                auditLogger.log("context_checkpoint_clear_failed", ex.getClass().getName());
+            }
+            contextCheckpoints.put(key, 0L);
+            compactedContexts.remove(key);
+            contextUsage.remove(key);
+        }
         databaseSessionState = new DatabaseSessionState();
         saveDatabaseConversationState();
         updateDatabaseConversationArea();
@@ -6850,6 +7382,7 @@ public class MainFrame extends JFrame {
     }
 
     private void updateDatabaseConversationArea() {
+        refreshContextIndicator(true);
         if (databaseConversationArea == null) {
             return;
         }
@@ -6904,7 +7437,10 @@ public class MainFrame extends JFrame {
                     alignment.addAttribute(ConversationTextPane.USER_MESSAGE_WIDTH,user?userMessagePreferredWidth(databaseConversationArea,document,messageStart,userBodyEnd):-1f);
                     StyleConstants.setRightIndent(alignment,UIScale.scale(12f));
                     document.setParagraphAttributes(messageStart, document.getLength() - messageStart, alignment, false);
-                    if(user)styleUserBubble(document,messageStart,userBodyEnd);
+                    if (user) {
+                        styleUserBubble(document, messageStart, userBodyEnd);
+                        appendUserMessageActions(document, message, databaseRequirementArea);
+                    }
                 }
             }
         } catch (BadLocationException ex) {
@@ -7041,12 +7577,12 @@ public class MainFrame extends JFrame {
         builder.append("数据库会话状态（由本地真实工具记录生成；优先级高于旧对话文字）：\n")
                 .append(databaseSessionState == null || databaseSessionState.isEmpty()
                         ? buildDatabaseSessionState() : databaseSessionState.toPromptText()).append("\n\n");
-        if (databaseConversationSummary != null && databaseConversationSummary.trim().length() > 0) {
+        if (!databaseConversationSummary.trim().isEmpty() || !compactedContext(true).isEmpty()) {
             builder.append("已压缩的历史任务摘要（仅用于理解追问，不可替代上述本地状态）：\n")
-                    .append(databaseConversationSummary.trim()).append("\n\n");
+                    .append(contextSummary(databaseConversationSummary.trim(), databaseConversationMessages, contextCheckpoint(true), true)).append("\n\n");
         }
         builder.append("最近用户意图（最新一条优先，旧任务不可覆盖当前用户要求）：\n");
-        int start = Math.max(0, databaseConversationMessages.size() - 8);
+        int start = historyStart(databaseConversationMessages, contextCheckpoint(true));
         for (int i = start; i < databaseConversationMessages.size(); i++) {
             ConversationMessage message = databaseConversationMessages.get(i);
             if ("user".equals(message.getRole())) {
@@ -7176,11 +7712,11 @@ public class MainFrame extends JFrame {
             return "";
         }
         StringBuilder builder = new StringBuilder();
-        if (conversationSummary != null && conversationSummary.trim().length() > 0) {
-            builder.append("项目对话滚动摘要：\n").append(conversationSummary.trim()).append("\n\n");
+        if (!conversationSummary.trim().isEmpty() || !compactedContext(false).isEmpty()) {
+            builder.append("项目对话滚动摘要：\n").append(contextSummary(conversationSummary.trim(), conversationMessages, contextCheckpoint(false), false)).append("\n\n");
         }
         builder.append("最近对话：\n");
-        int start = Math.max(0, conversationMessages.size() - 8);
+        int start = historyStart(conversationMessages, contextCheckpoint(false));
         for (int i = start; i < conversationMessages.size(); i++) {
             ConversationMessage message = conversationMessages.get(i);
             builder.append("[").append("user".equals(message.getRole()) ? "用户" : "AI").append("] ");

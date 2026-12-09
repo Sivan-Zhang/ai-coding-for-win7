@@ -10,6 +10,41 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class RequestContextManagerTest {
+    @Test public void semanticCompactionKeepsTheCurrentGoalAndRecentMessages() throws Exception {
+        RequestContextManager manager = new RequestContextManager(config);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        manager.setHistorySummarizer(history -> {
+            calls.incrementAndGet();
+            assertTrue(history.contains("旧资料"));
+            assertFalse(history.contains("当前任务"));
+            return "旧任务结论：已查到批次号";
+        });
+        String suffix = "\n\n最近对话：\n[用户] 保留最近消息\n\n用户当前目标：\n当前任务";
+        String prompt = "项目对话滚动摘要：\n" + repeat("旧资料", 355) + suffix;
+        Map<String, Object> ready = manager.prepare(request(Collections.singletonList(message("user", prompt))));
+        String content = ((Map<?, ?>)((List<?>)ready.get("messages")).get(0)).get("content").toString();
+        assertEquals(1, calls.get());
+        assertTrue(content.contains("已查到批次号"));
+        assertTrue(content.endsWith(suffix));
+        assertTrue(manager.getUsage().before > manager.getUsage().used);
+    }
+    @Test public void compactsAbove85PercentAndReportsTheActualInputBudget() throws Exception {
+        RequestContextManager manager = new RequestContextManager(config);
+        Map<String,Object> probe = request(Arrays.asList(message("system", ""), message("user", "保留这个问题")));
+        manager.prepare(probe);
+        RequestContextManager.Usage initial = manager.getUsage();
+        int length = initial.inputBudget * 87 / 100 - initial.used;
+        Map<String,Object> actual = request(Arrays.asList(message("assistant", repeat("资料", length / 6)),
+                message("user", "保留这个问题")));
+        Map<String,Object> prepared = manager.prepare(actual);
+        RequestContextManager.Usage usage = manager.getUsage();
+        assertTrue(usage.before * 100 >= usage.inputBudget * 85);
+        assertTrue(usage.before * 100 < usage.inputBudget * 90);
+        assertTrue(usage.used < usage.before);
+        assertEquals(usage.window, usage.inputBudget + usage.output + usage.margin);
+        assertEquals("保留这个问题", ((Map<?,?>)((List<?>)prepared.get("messages")).get(1)).get("content"));
+    }
+
     @Test public void knowledgeReferencesCanShrinkWithoutDroppingUserGoal()throws Exception{
         String goal="用户目标：\n请假需要谁审批\n\n";
         String prompt=goal+"[本地知识库自动检索：参考]\n"+repeat("来源：审批制度，部门领导确认。",1500);

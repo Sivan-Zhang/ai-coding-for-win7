@@ -26,7 +26,7 @@ final class SingleInstance {
                     try(Socket socket=new Socket()){socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(),port),300);socket.getOutputStream().write(1);return false;}
                 }catch(Exception ex){try{Thread.sleep(100);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IOException("启动已中断",interrupted);}}
             }
-            throw new IOException("已有东安智码正在运行，但暂时无法唤起，请稍后重试。");
+            throw new IOException("已有东曜·灵犀正在运行，但暂时无法唤起，请稍后重试。");
         }
         server=new ServerSocket(0,8,InetAddress.getLoopbackAddress());
         Files.write(endpoint,Integer.toString(server.getLocalPort()).getBytes("US-ASCII"));

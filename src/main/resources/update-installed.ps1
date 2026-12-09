@@ -47,12 +47,12 @@ try{
  $start.FileName=$target;$start.WorkingDirectory=$root;$start.UseShellExecute=$false;$start.CreateNoWindow=$true
  $start.EnvironmentVariables['CODEWISE_UPDATE_READY']=[string]$spec['ready']
  [void][Diagnostics.Process]::Start($start)
- for($i=0;$i -lt 240;$i++){if(Test-Path -LiteralPath ([string]$spec['ready'])){if(([IO.File]::ReadAllText([string]$spec['ready'])).Trim() -eq [string]$spec['build']){Log 'SUCCESS: installed application ready';if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup('东安智码更新成功，已启动新版。',8,'东安智码更新',64)}catch{}};exit 0}};Start-Sleep -Seconds 1}
+ for($i=0;$i -lt 240;$i++){if(Test-Path -LiteralPath ([string]$spec['ready'])){if(([IO.File]::ReadAllText([string]$spec['ready'])).Trim() -eq [string]$spec['build']){Log 'SUCCESS: installed application ready';if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup('灵犀更新成功，已启动新版。',8,'灵犀更新',64)}catch{}};exit 0}};Start-Sleep -Seconds 1}
  throw 'Startup not confirmed; previous version restored for next launch'
 }catch{
  Log ('FAILED: '+$_.Exception.Message)
  if($changed -and $oldVersion -and (!(Test-Path -LiteralPath $pointer) -or ($installedVersion -and [IO.File]::ReadAllText($pointer).Trim() -eq $installedVersion))){[IO.File]::WriteAllText($pointer,$oldVersion,$utf8);if(Test-Path -LiteralPath ($target+'.previous')){Copy-Item -LiteralPath ($target+'.previous') -Destination $target -Force}}
- if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup(('东安智码更新未完成。详细日志：'+[string]$spec['log']),0,'东安智码更新',48)}catch{}}
+ if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup(('灵犀更新未完成。详细日志：'+[string]$spec['log']),0,'灵犀更新',48)}catch{}}
  exit 1
 }finally{
  if($updateLock){$updateLock.Close()}

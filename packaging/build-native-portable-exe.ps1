@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.10.5",
+    [string]$Version = "1.11.7",
     [string]$PayloadDirectory = "dist",
     [switch]$IncludeOfficeRenderer
 )

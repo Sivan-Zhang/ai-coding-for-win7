@@ -13,11 +13,18 @@ public class AgentToolRegistry {
     private final Map<String, AgentTool> tools = new LinkedHashMap<String, AgentTool>();
 
     public AgentToolRegistry(final ProjectAgentTools projectTools) {
+        register(new AgentTool() {
+            public String getName() { return com.company.aicoding.extension.SkillDraft.TOOL; }
+            public String getDescription() { return com.company.aicoding.extension.SkillDraft.HELP; }
+            public String execute(File root, AgentAction action) throws IOException {
+                return com.company.aicoding.extension.SkillDraft.create(root, action);
+            }
+        });
         for(final String name:new String[]{"skillList","skillRead","mcpList","mcpCall"})register(new AgentTool(){
             public String getName(){return name;}public String getDescription(){return "skillList列出本地Skill；skillRead(query=编号,input=资源相对路径，默认SKILL.md)；mcpList(query=配置的服务名，可空)发现工具和inputSchema；mcpCall(query=JSON字符串{server,tool,arguments})调用已配置服务。先发现真实工具，不猜测参数。";}
             public String execute(File root,AgentAction action)throws IOException{return extensions.execute(action);}
         });
-        for(final String name:new String[]{"officeRead","officeWrite","officePreview","officeRender","officeAssets","officeTemplates","officeCreateFromTemplate","officeCom","officeRenderPages"})register(new AgentTool(){
+        for(final String name:new String[]{"officeRead","officeWrite","officePreview","officeRender","officeAssets","officeTemplates","officeCreateFromTemplate","officeCom","officeRenderPages","officePresentation"})register(new AgentTool(){
             public String getName(){return name;}
             public String getDescription(){return java.util.Arrays.asList(com.company.aicoding.office.OfficeCreationTools.NAMES).contains(name)?com.company.aicoding.office.OfficeCreationTools.description(name):name.equals("officeWrite")?com.company.aicoding.office.OfficeTools.HELP:"办公结构读取/基础预览/可选PDF渲染，paths一个文件，officeRead以startLine/endLine指定对象编号，从0起";}
             public String execute(File root,AgentAction action)throws IOException{return new com.company.aicoding.office.OfficeTools().execute(root,action);}

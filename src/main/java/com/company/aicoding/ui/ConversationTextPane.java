@@ -21,8 +21,31 @@ final class ConversationTextPane extends JTextPane {
         scroll.getVerticalScrollBar().addAdjustmentListener(e->{if(e.getValueIsAdjusting()){
             JScrollBar bar=scroll.getVerticalScrollBar();follow=bar.getValue()+bar.getVisibleAmount()>=bar.getMaximum()-6;button.setVisible(!follow);
         }});
+        JViewport viewport = scroll.getViewport();
+        viewport.addChangeListener(new javax.swing.event.ChangeListener() {
+            private Dimension viewSize = new Dimension(), extent = new Dimension();
+
+            @Override public void stateChanged(javax.swing.event.ChangeEvent event) {
+                Dimension nextSize = viewport.getViewSize(), nextExtent = viewport.getExtentSize();
+                if (viewSize.equals(nextSize) && extent.equals(nextExtent)) return;
+                viewSize = nextSize;
+                extent = nextExtent;
+                SwingUtilities.invokeLater(() -> {
+                    if (follow) moveToLatest(viewport);
+                });
+            }
+        });
         scroll.getVerticalScrollBar().addMouseListener(new java.awt.event.MouseAdapter(){public void mousePressed(java.awt.event.MouseEvent e){pauseFollowing();}public void mouseReleased(java.awt.event.MouseEvent e){JScrollBar bar=scroll.getVerticalScrollBar();follow=bar.getValue()+bar.getVisibleAmount()>=bar.getMaximum()-6;button.setVisible(!follow);}});
         addKeyListener(new java.awt.event.KeyAdapter(){public void keyPressed(java.awt.event.KeyEvent e){if(e.getKeyCode()==java.awt.event.KeyEvent.VK_PAGE_UP||e.getKeyCode()==java.awt.event.KeyEvent.VK_UP||e.getKeyCode()==java.awt.event.KeyEvent.VK_HOME)pauseFollowing();}});
+    }
+    void followNewMessages() {
+        follow = true;
+        if (latest != null) latest.setVisible(false);
+    }
+
+    private void moveToLatest(JViewport viewport) {
+        int bottom = Math.max(0, viewport.getViewSize().height - viewport.getExtentSize().height);
+        viewport.setViewPosition(new Point(0, bottom));
     }
     void beginRendering(){JViewport view=(JViewport)SwingUtilities.getAncestorOfClass(JViewport.class,this);if(view!=null)saved=view.getViewPosition();}
     ConversationTextPane() {
@@ -37,6 +60,22 @@ final class ConversationTextPane extends JTextPane {
                                     Element parent=getElement().getParentElement();int index=parent.getElementIndex(getStartOffset());Object group=getAttributes().getAttribute("userBubbleGroup");
                                     boolean previous=sameBubble(parent,index-1,group),next=sameBubble(parent,index+1,group);
                                     Graphics2D g=(Graphics2D)graphics.create();try{g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(new Color(232,238,248));int x=r.x+Math.max(0,left-8),w=Math.max(0,r.width-left-right+8),arc=16;
+                                        if (Boolean.TRUE.equals(getAttributes().getAttribute("compactUserBubble"))
+                                                && !previous && !next && getViewCount() == 1) {
+                                            try {
+                                                int length = Math.min(getEndOffset() - 1, getDocument().getLength()) - getStartOffset();
+                                                if (length > 0) {
+                                                    String text = getDocument().getText(getStartOffset(), length);
+                                                    StyledDocument doc = (StyledDocument)getDocument();
+                                                    Font font = doc.getFont(doc.getCharacterElement(getStartOffset()).getAttributes());
+                                                    int compactWidth = Math.min(w, g.getFontMetrics(font).stringWidth(text) + 24);
+                                                    x += w - compactWidth;
+                                                    w = compactWidth;
+                                                }
+                                            } catch (BadLocationException ignored) {
+                                                // Keep the default width if the document offsets changed.
+                                            }
+                                        }
                                         if(previous&&next)g.fillRect(x,r.y,w,r.height);
                                         else{g.fillRoundRect(x,r.y,w,r.height,arc,arc);if(previous)g.fillRect(x,r.y,w,Math.min(r.height,arc));if(next)g.fillRect(x,r.y+Math.max(0,r.height-arc),w,Math.min(r.height,arc));}
                                     }finally{g.dispose();}
@@ -97,8 +136,11 @@ final class ConversationTextPane extends JTextPane {
         final int version=++renderVersion;final Point position=new Point(saved);
         SwingUtilities.invokeLater(()->{
             if(version!=renderVersion)return;JViewport view=(JViewport)SwingUtilities.getAncestorOfClass(JViewport.class,this);if(view==null)return;
-            int maximum=Math.max(0,getPreferredSize().height-view.getExtentSize().height);
-            view.setViewPosition(new Point(0,follow?maximum:Math.min(position.y,maximum)));
+            if (follow) moveToLatest(view);
+            else {
+                int maximum = Math.max(0, view.getViewSize().height - view.getExtentSize().height);
+                view.setViewPosition(new Point(0, Math.min(position.y, maximum)));
+            }
         });
     }
     private void scaleComponent(Component component) {
