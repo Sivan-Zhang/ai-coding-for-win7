@@ -77,15 +77,23 @@ public final class AccountPage extends JPanel {
         this.owner = owner;
         this.onLogin = onLogin;
         setBackground(Color.WHITE);
-        JPanel form = new JPanel(new GridBagLayout());
+        JPanel form = new JPanel(new GridBagLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                int radius = UIScale.scale(10);
+                WorkspaceBorder.paintSoftShadow(graphics, username.getBounds(), radius, 2);
+                WorkspaceBorder.paintSoftShadow(graphics, password.getBounds(), radius, 2);
+                if (login.isEnabled()) WorkspaceBorder.paintSoftShadow(graphics, login.getBounds(), radius, 3);
+            }
+        };
         form.setOpaque(false);
         int padding = UIScale.scale(36);
-        form.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(9), padding, UIScale.scale(20), padding));
+        form.setBorder(BorderFactory.createEmptyBorder(0, padding, UIScale.scale(21), padding));
 
         JLabel brand = label("东曜·灵犀", 28, new Color(25, 44, 76));
         JPanel identity = new JPanel(new BorderLayout());
         identity.setOpaque(false);
-        identity.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(26), padding, UIScale.scale(14), padding));
+        identity.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(26), padding, 0, padding));
         identity.add(brand, BorderLayout.NORTH);
         JLabel caption = label("员工登录", 14, new Color(62, 85, 120));
         caption.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(9), 0, 0, 0));
@@ -93,7 +101,10 @@ public final class AccountPage extends JPanel {
         loginHeading.setOpaque(false);
         loginHeading.add(caption, BorderLayout.NORTH);
         JLabel localHistory = label("聊天记录保存在本机，云端无备份，换电脑不会同步。", 12, new Color(83, 104, 132));
-        loginHeading.add(localHistory, BorderLayout.SOUTH);
+        loginHeading.add(localHistory, BorderLayout.CENTER);
+        status.setPreferredSize(new Dimension(0, UIScale.scale(22)));
+        status.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(2), 0, 0, 0));
+        loginHeading.add(status, BorderLayout.SOUTH);
         identity.add(loginHeading, BorderLayout.SOUTH);
         JLabel employeeLabel = label("工号", 14, new Color(67, 83, 105));
         employeeLabel.setLabelFor(username);
@@ -128,9 +139,6 @@ public final class AccountPage extends JPanel {
         login.setFont(login.getFont().deriveFont(Font.BOLD, UIScale.scale(14f)));
         login.setPreferredSize(new Dimension(0, UIScale.scale(46)));
         addRow(form, login);
-        status.setRows(2);
-        status.setVisible(false);
-        addRow(form, status);
         back.setContentAreaFilled(false);
         back.setBorderPainted(false);
         addRow(form, back);
@@ -241,12 +249,18 @@ public final class AccountPage extends JPanel {
         panel.setOpaque(false);
         panel.setPreferredSize(new Dimension(UIScale.scale(300), 0));
         int inset = UIScale.scale(46);
-        panel.setBorder(BorderFactory.createEmptyBorder(inset, inset, inset, inset));
+        panel.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(53),
+                UIScale.scale(40), inset, UIScale.scale(40)));
         JPanel heading = new JPanel(new BorderLayout(0, UIScale.scale(7)));
         heading.setOpaque(false);
-        heading.add(label("东曜·灵犀，", 26, Color.WHITE), BorderLayout.NORTH);
-        heading.add(label("数智赋能", 26, new Color(167, 214, 255)), BorderLayout.CENTER);
-        heading.add(label("办公  /  智码  /  数据库", 13, new Color(217, 231, 249)), BorderLayout.SOUTH);
+        JLabel lockup = new JLabel(MainFrame.brandIcon("dongyao-lockup.png", 214, 78));
+        lockup.setPreferredSize(new Dimension(UIScale.scale(214), UIScale.scale(78)));
+        lockup.getAccessibleContext().setAccessibleName("东曜");
+        heading.add(lockup, BorderLayout.NORTH);
+        JLabel tagline = new JLabel(MainFrame.brandIcon("dongyao-tagline.png", 200, 22));
+        tagline.getAccessibleContext().setAccessibleName("智耀万象，赋能智业");
+        tagline.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(12), 0, 0, 0));
+        heading.add(tagline, BorderLayout.SOUTH);
         panel.add(heading, BorderLayout.NORTH);
         panel.add(new LoginMascot(), BorderLayout.CENTER);
 
@@ -309,7 +323,8 @@ public final class AccountPage extends JPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.drawImage(image, (getWidth() - size) / 2, (getHeight() - size) / 2 + floatOffset, size, size, null);
+                g.drawImage(image, (getWidth() - size) / 2, (getHeight() - size) / 2 + UIScale.scale(10) + floatOffset,
+                        size, size, null);
             } finally {
                 g.dispose();
             }
@@ -491,12 +506,8 @@ public final class AccountPage extends JPanel {
 
     private void showStatus(String message, boolean error) {
         status.setForeground(error ? new Color(163, 52, 52) : new Color(86, 103, 128));
-        status.setOpaque(!message.isEmpty());
-        status.setBackground(error ? new Color(255, 241, 240) : new Color(238, 245, 255));
-        status.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(8), UIScale.scale(10),
-                UIScale.scale(8), UIScale.scale(10)));
         status.setText(message);
-        status.setVisible(!message.isEmpty());
+        status.setToolTipText(message.isEmpty() ? null : message);
     }
 
     private static JLabel label(String value,int size,Color color){JLabel l=new JLabel(value);l.setAlignmentX(LEFT_ALIGNMENT);l.setFont(l.getFont().deriveFont(size>=20?Font.BOLD:Font.PLAIN,(float)UIScale.scale(size)));l.setForeground(color);return l;}

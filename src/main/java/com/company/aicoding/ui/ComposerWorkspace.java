@@ -8,6 +8,10 @@ final class ComposerWorkspace extends JPanel {
  private final JLabel welcome=new JLabel("东曜·灵犀，数智赋能",SwingConstants.CENTER);
  private final JComponent divider=new JComponent(){protected void paintComponent(Graphics g){g.setColor(new Color(221,226,233));g.drawLine(0,getHeight()/2,getWidth(),getHeight()/2);}};
  private JPanel modeBar, presetBar;
+ private JPanel draftProjectShelf;
+ private final JPanel inputSurface;
+ private final javax.swing.border.Border normalBorder;
+ private final javax.swing.border.Border mergedBorder;
  private java.util.function.Supplier<String> mode;
  private final JButton[] modeButtons=new JButton[3];
  private final JButton[] presetButtons=new JButton[5];
@@ -29,10 +33,19 @@ final class ComposerWorkspace extends JPanel {
    "请检查选中表的缺失值、重复记录和异常值，给出统计结果。仅执行只读查询。","请读取所选表的少量样例记录，并说明可用于分析的字段。仅执行只读查询。","请比较我指定的两组数据，说明差异及可能原因。仅执行只读查询。"}
  };
  private int manualHeight=-1,startY,startHeight;
- ComposerWorkspace(Component timeline,JPanel input,JTextArea text,BooleanSupplier empty){this.timeline=timeline;this.text=text;this.empty=empty;setLayout(null);setOpaque(true);setBackground(new Color(245,247,250));composer=new MascotComposer(input);welcome.setFont(welcome.getFont().deriveFont(Font.BOLD,UIScale.scale(32f)));welcome.setForeground(new Color(35,43,55));add(timeline);add(divider);add(composer);add(welcome);setComponentZOrder(composer,0);setComponentZOrder(divider,0);composer.attachPet(this);
+ ComposerWorkspace(Component timeline,JPanel input,JTextArea text,BooleanSupplier empty){inputSurface=input;normalBorder=input.getBorder();Insets pad=input.getInsets();
+  mergedBorder=BorderFactory.createEmptyBorder(pad.top,pad.left,pad.bottom,pad.right);this.timeline=timeline;this.text=text;this.empty=empty;setLayout(null);setOpaque(true);setBackground(new Color(245,247,250));composer=new MascotComposer(input);welcome.setFont(welcome.getFont().deriveFont(Font.BOLD,UIScale.scale(32f)));welcome.setForeground(new Color(35,43,55));add(timeline);add(divider);add(composer);add(welcome);setComponentZOrder(composer,0);setComponentZOrder(divider,0);composer.attachPet(this);
   divider.setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));MouseAdapter drag=new MouseAdapter(){public void mousePressed(MouseEvent e){startY=e.getYOnScreen();startHeight=bodyHeight();}public void mouseDragged(MouseEvent e){manualHeight=Math.max(UIScale.scale(110),Math.min(getHeight()/2,startHeight+startY-e.getYOnScreen()));revalidate();repaint();}};divider.addMouseListener(drag);divider.addMouseMotionListener(drag);
   text.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){changed();}public void removeUpdate(DocumentEvent e){changed();}public void changedUpdate(DocumentEvent e){changed();}private void changed(){manualHeight=-1;SwingUtilities.invokeLater(()->{revalidate();repaint();});}});
  }
+ void setDraftProjectSelector(JComponent selector) {
+  draftProjectShelf = new JPanel(new FlowLayout(FlowLayout.LEADING, UIScale.scale(10), 0));
+  draftProjectShelf.setOpaque(false);
+  draftProjectShelf.setBorder(BorderFactory.createEmptyBorder(UIScale.scale(9), 0, UIScale.scale(2), 0));
+  draftProjectShelf.add(selector);
+  add(draftProjectShelf);
+ }
+
  void setWelcomeActions(java.util.function.Supplier<String> currentMode,
                         java.util.function.Consumer<String> switchMode){
   mode=currentMode;
@@ -128,16 +141,48 @@ final class ComposerWorkspace extends JPanel {
  }
 
  private int bodyHeight(){if(manualHeight>0)return manualHeight;int width=Math.max(UIScale.scale(200),text.getWidth());int lines=0;FontMetrics fm=text.getFontMetrics(text.getFont());for(String row:text.getText().split("\n",-1))lines+=Math.max(1,(fm.stringWidth(row)+width-1)/width);return Math.min(UIScale.scale(250),Math.max(UIScale.scale(120),composer.chromeHeight()+Math.max(2,lines)*fm.getHeight()));}
+ @Override protected void paintComponent(Graphics graphics) {
+  super.paintComponent(graphics);
+  if (!empty.getAsBoolean()) return;
+  Rectangle input = composer.getBounds();
+  int band = composer.bandHeight();
+  input.y += band;
+  input.height -= band;
+  if (draftProjectShelf == null) {
+   WorkspaceBorder.paintSoftShadow(graphics, input, UIScale.scale(14), 2);
+   return;
+  }
+  Rectangle card = input.union(draftProjectShelf.getBounds());
+  int arc = UIScale.scale(16);
+  WorkspaceBorder.paintSoftShadow(graphics, card, arc, 2);
+  Graphics2D g = (Graphics2D) graphics.create();
+  try {
+   g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+   int seam = input.y + input.height;
+   g.setPaint(new GradientPaint(0, seam - UIScale.scale(5), Color.WHITE,
+           0, seam + UIScale.scale(9), new Color(241, 243, 246)));
+   g.fillRoundRect(card.x, card.y, card.width, card.height, arc, arc);
+   g.setColor(new Color(222, 227, 233));
+   g.drawRoundRect(card.x, card.y, card.width-1, card.height-1, arc, arc);
+  } finally { g.dispose(); }
+ }
+
  public boolean isOptimizedDrawingEnabled(){return false;}
  public void doLayout(){
   boolean fresh=empty.getAsBoolean();
+  boolean merged = fresh && draftProjectShelf != null;
+  inputSurface.setOpaque(!merged);
+  inputSurface.setBorder(merged ? mergedBorder : normalBorder);
   if(text instanceof ConversationInputArea)((ConversationInputArea)text).setShowHint(fresh);
   int w=getWidth(),h=getHeight();
   int body=Math.min(Math.max(UIScale.scale(100),h/2),bodyHeight());
   int band=composer.bandHeight();
   boolean actions=fresh&&modeBar!=null;
-  int width=fresh?Math.min(w,UIScale.scale(820)):w;
+  int width=fresh?Math.min(w,UIScale.scale(760)):w;
   int x=(w-width)/2;
+  int shelfOverlap = UIScale.scale(8);
+  int selectorHeight = fresh && draftProjectShelf != null
+          ? draftProjectShelf.getPreferredSize().height - shelfOverlap : 0;
   int edge=h-body;
   int leftInset=UIScale.scale(8);
   int mascotSpace=band>0?UIScale.scale(124):leftInset;
@@ -147,7 +192,7 @@ final class ComposerWorkspace extends JPanel {
   int presetGap=UIScale.scale(7);
   int mastheadGap=actions?Math.max(band,presetHeight+presetGap)+UIScale.scale(20):band;
   if(fresh){
-   int room=Math.max(0,h-body);
+   int room=Math.max(0,h-body-selectorHeight);
    int minimum=Math.min(room,mastheadGap+UIScale.scale(88));
    edge=Math.min(room,Math.max(minimum,(h-body)/2+UIScale.scale(45)));
   }
@@ -177,6 +222,11 @@ final class ComposerWorkspace extends JPanel {
      presetButtons[i].setToolTipText(PRESET_PROMPTS[idx][i]);
     }
    }
+  }
+  if (draftProjectShelf != null) {
+   draftProjectShelf.setVisible(fresh);
+   if (fresh) draftProjectShelf.setBounds(x, edge + body - shelfOverlap,
+           width, selectorHeight + shelfOverlap);
   }
   composer.doLayout();
  }

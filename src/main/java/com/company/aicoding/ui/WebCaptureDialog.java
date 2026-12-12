@@ -23,7 +23,7 @@ final class WebCaptureDialog {
         JPanel instructions = new JPanel(new BorderLayout(0, UIScale.scale(6)));
         JLabel status = new JLabel("正在读取最近使用的浏览器标签页…");
         instructions.add(status, BorderLayout.NORTH);
-        instructions.add(new JLabel("确认内容后，可另存为文本或加入本次消息。"), BorderLayout.SOUTH);
+        instructions.add(new JLabel("自动读取失败时，可在浏览器复制正文，然后在下方预览框按 Ctrl+V 粘贴。"), BorderLayout.SOUTH);
         panel.add(instructions, BorderLayout.NORTH);
 
         JTextArea content = new JTextArea(17, 54);
@@ -98,7 +98,7 @@ final class WebCaptureDialog {
         dialog.setContentPane(panel);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
-        extract.run();
+        SwingUtilities.invokeLater(extract);
         dialog.setVisible(true);
     }
 

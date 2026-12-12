@@ -55,25 +55,31 @@ final class ConversationTextPane extends JTextPane {
                 return element -> AbstractDocument.ParagraphElementName.equals(element.getName())
                         ? new ParagraphView(element) {
                             public void paint(Graphics graphics,Shape allocation){
-                                if(Boolean.TRUE.equals(getAttributes().getAttribute("userBubble"))){
+                                if (getStartOffset() < getDocument().getLength()
+                                        && Boolean.TRUE.equals(getAttributes().getAttribute("userBubble"))) {
                                     Rectangle r=allocation.getBounds();int left=(int)StyleConstants.getLeftIndent(getAttributes()),right=(int)StyleConstants.getRightIndent(getAttributes());
                                     Element parent=getElement().getParentElement();int index=parent.getElementIndex(getStartOffset());Object group=getAttributes().getAttribute("userBubbleGroup");
                                     boolean previous=sameBubble(parent,index-1,group),next=sameBubble(parent,index+1,group);
                                     Graphics2D g=(Graphics2D)graphics.create();try{g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(new Color(232,238,248));int x=r.x+Math.max(0,left-8),w=Math.max(0,r.width-left-right+8),arc=16;
-                                        if (Boolean.TRUE.equals(getAttributes().getAttribute("compactUserBubble"))
-                                                && !previous && !next && getViewCount() == 1) {
-                                            try {
-                                                int length = Math.min(getEndOffset() - 1, getDocument().getLength()) - getStartOffset();
-                                                if (length > 0) {
-                                                    String text = getDocument().getText(getStartOffset(), length);
-                                                    StyledDocument doc = (StyledDocument)getDocument();
-                                                    Font font = doc.getFont(doc.getCharacterElement(getStartOffset()).getAttributes());
-                                                    int compactWidth = Math.min(w, g.getFontMetrics(font).stringWidth(text) + 24);
-                                                    x += w - compactWidth;
-                                                    w = compactWidth;
+                                        if (Boolean.TRUE.equals(getAttributes().getAttribute("compactUserBubble"))) {
+                                            int padding = com.formdev.flatlaf.util.UIScale.scale(8);
+                                            x = Math.max(r.x, r.x + left - padding);
+                                            int rightEdge = Math.min(r.x + r.width, r.x + r.width - right + padding);
+                                            w = Math.max(0, rightEdge - x);
+                                            if (!previous && !next && getViewCount() == 1) {
+                                                try {
+                                                    int length = Math.min(getEndOffset() - 1, getDocument().getLength()) - getStartOffset();
+                                                    if (length > 0) {
+                                                        String text = getDocument().getText(getStartOffset(), length);
+                                                        StyledDocument doc = (StyledDocument)getDocument();
+                                                        Font font = doc.getFont(doc.getCharacterElement(getStartOffset()).getAttributes());
+                                                        int compactWidth = Math.min(w, g.getFontMetrics(font).stringWidth(text) + 2 * padding);
+                                                        x += w - compactWidth;
+                                                        w = compactWidth;
+                                                    }
+                                                } catch (BadLocationException ignored) {
+                                                    // Keep the default width if the document offsets changed.
                                                 }
-                                            } catch (BadLocationException ignored) {
-                                                // Keep the default width if the document offsets changed.
                                             }
                                         }
                                         if(previous&&next)g.fillRect(x,r.y,w,r.height);

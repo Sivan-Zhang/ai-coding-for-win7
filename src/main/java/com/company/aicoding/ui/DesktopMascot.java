@@ -1,7 +1,14 @@
 package com.company.aicoding.ui;
 
 import com.company.aicoding.ai.OpenAiCompatibleClient;
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.FlatLaf;
 import com.company.aicoding.config.AppConfig;
+import com.company.aicoding.session.ConversationMessage;
+import com.company.aicoding.session.ConversationRecord;
+import com.company.aicoding.session.ProjectRecord;
+import com.company.aicoding.session.ProjectStore;
+import java.io.IOException;
 
 import javax.swing.*;
 import javax.swing.text.*;
@@ -20,6 +27,14 @@ final class DesktopMascot {
     private final ConversationTextPane transcript = new ConversationTextPane();
     private final JTextField input = new JTextField();
     private final StringBuilder context = new StringBuilder();
+    private final ProjectStore history = new ProjectStore();
+    private ProjectRecord personalProject;
+    private ConversationRecord personalConversation;
+    private ConversationMessage pendingReply;
+    private JButton newConversation;
+    private JButton sendButton;
+    private SwingWorker<String, Void> replyWorker;
+    private OpenAiCompatibleClient replyClient;
     private JDialog chat;
     private boolean thinking, busy, dragPreview, shownForMinimize;
     private long lastActive;
@@ -185,7 +200,7 @@ final class DesktopMascot {
         };
         body.addMouseListener(mouse);
         body.addMouseMotionListener(mouse);
-        body.setToolTipText("双击与发仔对话");
+        body.setToolTipText("双击打开对话");
     }
 
     private void stopFlight() {
@@ -234,28 +249,54 @@ final class DesktopMascot {
     private void award(int points) { growth.putInt("xp", growth.getInt("xp", 0) + points); }
 
     private void openChat() {
-        if (!busy && System.currentTimeMillis() - lastActive > 900000) {
-            transcript.setText("");
-            context.setLength(0);
+        if (!busy && pendingReply == null && System.currentTimeMillis() - lastActive > 900000) {
+            resetTemporaryConversation();
         }
         if (chat == null) {
-            chat = new JDialog((Frame)null, "发仔对话", false);
+            chat = new JDialog((Frame)null, "", false);
+            chat.getAccessibleContext().setAccessibleName("灵犀对话");
             chat.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
             MainFrame.installWindowIcon(chat);
             transcript.setEditable(false);
-
+            newConversation = new JButton("新建会话", new SidebarIcon(0));
+            styleSelectionButton(newConversation);
+            newConversation.setToolTipText("已发送的消息自动保存到最近");
+            newConversation.addActionListener(e -> {
+                if (!busy && savePendingReply()) {
+                    resetTemporaryConversation();
+                    input.requestFocusInWindow();
+                }
+            });
+            JRootPane root = chat.getRootPane();
+            root.putClientProperty(FlatClientProperties.TITLE_BAR_SHOW_ICON, false);
+            root.putClientProperty(FlatClientProperties.TITLE_BAR_SHOW_TITLE, false);
+            root.putClientProperty(FlatClientProperties.MENU_BAR_EMBEDDED, true);
+            if (UIManager.getLookAndFeel() instanceof FlatLaf) {
+                if (!FlatLaf.supportsNativeWindowDecorations()) {
+                    chat.setUndecorated(true);
+                    root.setWindowDecorationStyle(JRootPane.PLAIN_DIALOG);
+                }
+                root.putClientProperty(FlatClientProperties.USE_WINDOW_DECORATIONS, true);
+            }
+            JMenuBar actions = new JMenuBar();
+            actions.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 0));
+            actions.add(newConversation);
+            chat.setJMenuBar(actions);
 
             int gutter = MainFrame.uiDimension(14, 14).width;
             transcript.setMargin(new Insets(gutter, gutter, gutter, gutter));
             JPanel composer = new JPanel(new BorderLayout(8, 0));
             composer.setBorder(BorderFactory.createEmptyBorder(8, 10, 10, 10));
-            JButton send = new JButton("发送");
-            MainFrame.stylePrimaryButton(send);
-            MainFrame.styleMessageActionButton(send);
-            send.addActionListener(e -> sendInput());
+            sendButton = new JButton("发送");
+            MainFrame.stylePrimaryButton(sendButton);
+            MainFrame.styleMessageActionButton(sendButton);
+            sendButton.addActionListener(e -> {
+                if (busy) stopReply();
+                else sendInput();
+            });
             input.addActionListener(e -> sendInput());
             composer.add(input, BorderLayout.CENTER);
-            composer.add(send, BorderLayout.EAST);
+            composer.add(sendButton, BorderLayout.EAST);
             JScrollPane messages = new JScrollPane(transcript);
             messages.setBorder(BorderFactory.createEmptyBorder());
             chat.add(messages, BorderLayout.CENTER);
@@ -269,7 +310,7 @@ final class DesktopMascot {
             input.setPreferredSize(MainFrame.uiDimension(200, 36));
             composer.setBackground(Color.WHITE);
             footer.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(220, 228, 238)));
-            input.putClientProperty("JTextField.placeholderText", "给发仔发消息");
+            input.putClientProperty("JTextField.placeholderText", "发送消息给灵犀");
 
 
             Rectangle area = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
@@ -447,16 +488,61 @@ final class DesktopMascot {
                 && !selection.equals(dismissedSelection));
     }
 
+    private void resetTemporaryConversation() {
+        transcript.setDocument(transcript.getEditorKit().createDefaultDocument());
+        bubbleId = 0;
+        context.setLength(0);
+        personalProject = null;
+        personalConversation = null;
+    }
+
     private void sendInput() {
-        if (busy || input.getText().trim().isEmpty()) return;
         String question = input.getText().trim();
-        input.setText("");
-        ask(question);
+        if (!question.isEmpty() && ask(question)) input.setText("");
+    }
+
+    private boolean savePendingReply() {
+        if (pendingReply == null) return true;
+        try {
+            saveToPersonalWork(pendingReply);
+            pendingReply = null;
+            return true;
+        } catch (IOException ex) {
+            showHistoryError(ex);
+            return false;
+        }
+    }
+
+    static boolean isConversationRunning(String id) {
+        return instance != null && instance.busy && instance.personalConversation != null
+                && id.equals(instance.personalConversation.getId());
+    }
+
+    static void conversationMoved(String id, ProjectRecord destination) {
+        if (instance != null && instance.personalConversation != null
+                && id.equals(instance.personalConversation.getId())) {
+            instance.personalProject = destination;
+        }
+    }
+
+    private void saveToPersonalWork(ConversationMessage message) throws IOException {
+        if (personalProject == null) personalProject = history.recentProject();
+        if (personalConversation == null) {
+            personalConversation = history.createConversation(personalProject.getId(),
+                    ConversationTitles.fromMessage(message.getContent()), "office");
+        }
+        MainFrame.saveTemporaryMessage(history, personalProject.getId(), personalConversation.getId(), message);
+    }
+
+    private void showHistoryError(IOException ex) {
+        JOptionPane.showMessageDialog(chat, "无法保存对话，请检查本地存储后重试。\n" + ex.getMessage(),
+                "保存对话失败", JOptionPane.ERROR_MESSAGE);
     }
 
     private void appendMessage(String text, boolean user) {
         StyledDocument doc = transcript.getStyledDocument();
         try {
+            int start = doc.getLength();
             if (!user) {
                 SimpleAttributeSet avatar = new SimpleAttributeSet();
                 StyleConstants.setIcon(avatar, MascotAssets.avatar(com.formdev.flatlaf.util.UIScale.scale(22)));
@@ -464,9 +550,8 @@ final class DesktopMascot {
                 SimpleAttributeSet name = new SimpleAttributeSet();
                 StyleConstants.setBold(name, true);
                 StyleConstants.setFontSize(name, MainFrame.scaledRichTextSize(13));
-                doc.insertString(doc.getLength(), "  发仔\n", name);
+                doc.insertString(doc.getLength(), "  灵犀\n", name);
             }
-            int start = doc.getLength();
             SimpleAttributeSet body = new SimpleAttributeSet();
             StyleConstants.setFontFamily(body, "Microsoft YaHei UI");
             StyleConstants.setFontSize(body, MainFrame.scaledRichTextSize(13));
@@ -485,8 +570,8 @@ final class DesktopMascot {
             }
             SimpleAttributeSet style = new SimpleAttributeSet();
             StyleConstants.setAlignment(style, user ? StyleConstants.ALIGN_RIGHT : StyleConstants.ALIGN_LEFT);
-            StyleConstants.setLeftIndent(style, user ? 48 : 16);
-            StyleConstants.setRightIndent(style, user ? 16 : 18);
+            StyleConstants.setLeftIndent(style, user ? 48 : 8);
+            StyleConstants.setRightIndent(style, user ? com.formdev.flatlaf.util.UIScale.scale(10) : 18);
             style.addAttribute("userBubble", user);
             style.addAttribute("compactUserBubble", user);
             StyleConstants.setSpaceAbove(style, user ? 3 : 0);
@@ -494,46 +579,81 @@ final class DesktopMascot {
             style.addAttribute("userBubbleGroup", ++bubbleId);
             doc.setParagraphAttributes(start, doc.getLength() - start, style, true);
             doc.insertString(doc.getLength(), "\n", null);
-            doc.setParagraphAttributes(doc.getLength() - 1, 1, new SimpleAttributeSet(), true);
+            // Swing inherits the previous paragraph's attributes across a newline.
+            doc.setParagraphAttributes(doc.getLength() - 1, 1, SimpleAttributeSet.EMPTY, true);
+            doc.setParagraphAttributes(doc.getLength(), 0, SimpleAttributeSet.EMPTY, true);
         } catch (BadLocationException ex) {
             throw new IllegalStateException(ex);
         }
     }
 
-    private void ask(String question) {
-        if (busy) return;
+    private void stopReply() {
+        SwingWorker<String, Void> worker = replyWorker;
+        OpenAiCompatibleClient client = replyClient;
+        if (worker != null && worker.cancel(true)) client.cancelRequest();
+    }
+
+    private boolean ask(String question) {
+        if (busy || !savePendingReply()) return false;
+        try {
+            saveToPersonalWork(new ConversationMessage("user", question, System.currentTimeMillis()));
+        } catch (IOException ex) {
+            showHistoryError(ex);
+            return false;
+        }
         busy = true;
         lastActive = System.currentTimeMillis();
         appendMessage(question, true);
         input.setEnabled(false);
+        newConversation.setEnabled(false);
+        final Color sendColor = sendButton.getBackground();
+        sendButton.setText("中断");
+        sendButton.setBackground(MainFrame.INTERRUPT_COLOR);
         AppConfig active = config.get();
         AppConfig selected = active.withThinking(thinking, active.getThinkingParameterFormat(), active.getThinkingCustomTemplate());
         String history = context.toString();
-        new SwingWorker<String,Void>() {
+        OpenAiCompatibleClient client = new OpenAiCompatibleClient(selected);
+        replyClient = client;
+        replyWorker = new SwingWorker<String,Void>() {
             @Override protected String doInBackground() throws Exception {
-                return new OpenAiCompatibleClient(selected).chatAsMascot(question, history);
+                return client.chatTemporarily(question, history);
             }
             @Override protected void done() {
                 try {
                     String reply = get();
-                    appendMessage(reply, false);
-                    context.append("用户：").append(question).append("\n发仔：").append(reply).append('\n');
+                    recordReply(reply);
+                    context.append("用户：").append(question).append("\n灵犀：").append(reply).append('\n');
                     if (context.length() > 9000) context.delete(0, context.length() - 9000);
                     long now = System.currentTimeMillis();
                     if (now - growth.getLong("chatReward", 0) >= 600000) {
                         growth.putLong("chatReward", now);
                         award(1);
                     }
+                } catch (java.util.concurrent.CancellationException cancelled) {
+                    recordReply("回答已停止。");
                 } catch (Exception ex) {
-                    appendMessage("暂时没有收到回复，请检查模型配置后重试。", false);
+                    recordReply("暂时没有收到回复，请检查模型配置后重试。");
                 } finally {
                     busy = false;
+                    replyWorker = null;
+                    replyClient = null;
+                    sendButton.setText("发送");
+                    sendButton.setBackground(sendColor);
                     lastActive = System.currentTimeMillis();
                     input.setEnabled(true);
+                    newConversation.setEnabled(true);
                     input.requestFocusInWindow();
                     transcript.setCaretPosition(transcript.getDocument().getLength());
                 }
             }
-        }.execute();
+        };
+        replyWorker.execute();
+        return true;
+    }
+
+    private void recordReply(String text) {
+        appendMessage(text, false);
+        pendingReply = new ConversationMessage("assistant", text, System.currentTimeMillis());
+        savePendingReply();
     }
 }

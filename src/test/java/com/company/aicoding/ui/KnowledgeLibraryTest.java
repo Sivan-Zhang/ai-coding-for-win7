@@ -4,7 +4,7 @@ import org.apache.poi.xwpf.usermodel.*;import org.apache.poi.xssf.usermodel.XSSF
 import static org.junit.Assert.*;
 public class KnowledgeLibraryTest {
  @Rule public TemporaryFolder temp=new TemporaryFolder();
- private Path kb;@Before public void setup()throws Exception{kb=temp.newFolder("kb").toPath();}
+ private Path kb;@Before public void setup()throws Exception{kb=temp.newFolder("kb").toPath();Files.write(kb.resolve("retrieval.properties"),"embedding.url=http://127.0.0.1:0/embeddings".getBytes(StandardCharsets.US_ASCII));}
  @Test public void snapshotsRenameDisableAndDeleteNeverTouchOriginal()throws Exception{
   Path original=temp.newFile("policy.txt").toPath();Files.write(original,"差旅审批必须提交发票。\n第二行：由部门负责人审批。".getBytes(StandardCharsets.UTF_8));
   KnowledgeLibrary.Document d=KnowledgeLibrary.importFile(kb,original.toFile(),"行政制度");assertTrue(Files.exists(KnowledgeLibrary.snapshot(kb,d)));assertEquals(1,KnowledgeLibrary.list(kb).size());
@@ -35,10 +35,14 @@ public class KnowledgeLibraryTest {
  }
  @Test public void knowledgeModesAreExclusiveAndOffStopsAutomaticRetrieval()throws Exception{
   String previous=System.getProperty("user.home");try{System.setProperty("user.home",temp.newFolder("user").getAbsolutePath());
+   Files.createDirectories(KnowledgeLibrary.home());Files.write(KnowledgeLibrary.home().resolve("retrieval.properties"),"embedding.url=http://127.0.0.1:0/embeddings".getBytes(StandardCharsets.US_ASCII));
    Path file=temp.newFile("rules.txt").toPath();Files.write(file,"差旅审批需提交申请。".getBytes(StandardCharsets.UTF_8));KnowledgeLibrary.importFile(KnowledgeLibrary.home(),file.toFile(),"制度");
+   assertFalse(Files.exists(KnowledgeLibrary.home().resolve("enabled")));
+   assertEquals(LocalKnowledge.Mode.REFERENCE,LocalKnowledge.mode());
+   assertFalse(KnowledgeIndex.search(KnowledgeLibrary.home(),"差旅审批").citations.isEmpty());
    LocalKnowledge.setMode(LocalKnowledge.Mode.REFERENCE);assertEquals(LocalKnowledge.Mode.REFERENCE,LocalKnowledge.mode());assertFalse(LocalKnowledge.strict());assertFalse(KnowledgeIndex.search(KnowledgeLibrary.home(),"差旅审批").citations.isEmpty());
    LocalKnowledge.setMode(LocalKnowledge.Mode.ONLY);assertEquals(LocalKnowledge.Mode.ONLY,LocalKnowledge.mode());assertTrue(LocalKnowledge.strict());assertFalse(Files.exists(KnowledgeLibrary.home().resolve("enabled")));assertFalse(KnowledgeIndex.search(KnowledgeLibrary.home(),"差旅审批",true).citations.isEmpty());
-   LocalKnowledge.setMode(LocalKnowledge.Mode.OFF);assertEquals(LocalKnowledge.Mode.OFF,LocalKnowledge.mode());assertFalse(LocalKnowledge.strict());assertTrue(KnowledgeIndex.search(KnowledgeLibrary.home(),"差旅审批").citations.isEmpty());
+   LocalKnowledge.setMode(LocalKnowledge.Mode.OFF);assertEquals(LocalKnowledge.Mode.OFF,LocalKnowledge.mode());assertTrue(Files.exists(KnowledgeLibrary.home().resolve("off")));assertFalse(LocalKnowledge.strict());assertTrue(KnowledgeIndex.search(KnowledgeLibrary.home(),"差旅审批").citations.isEmpty());
   }finally{System.setProperty("user.home",previous);}
  }
 }

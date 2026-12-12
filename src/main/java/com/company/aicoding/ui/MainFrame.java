@@ -101,6 +101,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.imageio.ImageIO;
+import javax.swing.ImageIcon;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -329,6 +330,7 @@ public class MainFrame extends JFrame {
 
     // Each cached workspace owns its complete UI/controller state and worker. Only its
     // content pane is mounted in the single visible application window.
+    static final Color INTERRUPT_COLOR = new Color(220, 53, 69);
     private static MainFrame applicationHost,visibleWorkspace;
     private static final java.util.Map<String,MainFrame> conversationWorkspaces=new java.util.LinkedHashMap<>();
     private static final java.util.Set<String> unreadConversations=new java.util.HashSet<>();
@@ -356,7 +358,8 @@ public class MainFrame extends JFrame {
             target.currentProject = project;
             target.currentConversation = chat;
             target.projectRoot = new File(project.getPath()).getAbsoluteFile();
-            target.projectLabel.setText("项目路径：" + target.projectRoot.getAbsolutePath());
+            target.projectLabel.setText(target.projectStore.isRecentProject(project)
+                    ? "最近" : "项目路径：" + target.projectRoot.getAbsolutePath());
             target.projectLabel.setToolTipText(target.projectRoot.getAbsolutePath());
             target.refreshConversationList(target.projectStore.loadStartedConversations(project.getId()), chat == null ? null : chat.getId());
             target.selectedSkills.clear();
@@ -383,11 +386,7 @@ public class MainFrame extends JFrame {
     private void startConversationIn(ProjectRecord project){MainFrame source=visibleWorkspace==null?this:visibleWorkspace;source.startConversationIn(project,source.workspaceMode);}
     private void startConversationIn(ProjectRecord project, String requestedMode) {
         try {
-            if (project == null) {
-                File personal = new File(System.getProperty("user.home"), ".ai-coding-client/workspaces/个人工作");
-                if (!personal.isDirectory() && !personal.mkdirs()) throw new IOException("无法创建个人工作目录");
-                project = projectStore.addOrUpdateProject(personal);
-            }
+            if (project == null) project = projectStore.recentProject();
             workspaceMode = requestedMode;
             if (currentConversation == null && currentProject != null
                     && currentProject.getId().equals(project.getId()) && this == visibleWorkspace) {
@@ -403,6 +402,64 @@ public class MainFrame extends JFrame {
             showError("无法打开新对话", ex);
         }
     }
+    static void moveSidebarConversation(ProjectStore store, String sourceId, String conversationId,
+                                        ProjectRecord destination) throws IOException {
+        if (sourceId.equals(destination.getId())) return;
+        File destinationRoot = new File(destination.getPath()).getAbsoluteFile();
+        if (!destinationRoot.isDirectory()) throw new IOException("目标项目的本地目录不存在。");
+        String oldKey = sourceId + "/" + conversationId;
+        MainFrame workspace = conversationWorkspaces.get(oldKey);
+        if (conversationRunning(conversationId) || DesktopMascot.isConversationRunning(conversationId)
+                || (workspace != null && (workspace.currentWorker != null || workspace.codingAttachments.isImporting()))) {
+            throw new IOException("请等待当前对话任务结束后再移动。");
+        }
+        if (workspace != null && workspace.officePreview != null && !workspace.officePreview.confirmDiscard()) return;
+
+        ConversationRecord moved = store.moveConversation(sourceId, conversationId, destination.getId());
+        DesktopMascot.conversationMoved(conversationId, destination);
+        if (workspace != null) {
+            conversationWorkspaces.remove(oldKey);
+            workspace.currentProject = destination;
+            workspace.currentConversation = moved;
+            workspace.commandExecutor.stopAllSessions();
+            workspace.interactiveExecutor.stopAllSessions();
+            workspace.terminalDock.clear();
+            workspace.projectRoot = destinationRoot;
+            workspace.projectLabel.setText(store.isRecentProject(destination)
+                    ? "最近" : "项目路径：" + workspace.projectRoot.getAbsolutePath());
+            workspace.projectLabel.setToolTipText(workspace.projectRoot.getAbsolutePath());
+            List<File> attachments = workspace.codingAttachments.takeForSend();
+            workspace.codingAttachments.setScope(workspace.workspaceKey());
+            workspace.codingAttachments.restore(workspace.workspaceKey(), attachments);
+            workspace.setTreeRoot(new FileNode(destinationRoot, destinationRoot.getName(), true));
+            workspace.officePreview.clear();
+            workspace.officeContainer.setVisible(false);
+            workspace.officeSplit.setDividerSize(0);
+            workspace.refreshConversationList(store.loadStartedConversations(destination.getId()), moved.getId());
+            conversationWorkspaces.put(workspace.workspaceKey(), workspace);
+            workspace.sidebarScannedRoot = null;
+            workspace.showProjectSidebar(workspace.showingProjectFiles, true);
+        }
+    }
+
+    static void saveTemporaryMessage(ProjectStore store, String projectId, String conversationId,
+                                     ConversationMessage message) throws IOException {
+        MainFrame workspace = conversationWorkspaces.get(projectId + "/" + conversationId);
+        List<ConversationMessage> saved = workspace == null
+                ? store.loadConversation(projectId, conversationId) : workspace.historyMessagesForPersistence();
+        boolean alreadySaved = saved.stream().anyMatch(existing -> existing.getTimestamp() == message.getTimestamp()
+                && java.util.Objects.equals(existing.getRole(), message.getRole())
+                && java.util.Objects.equals(existing.getContent(), message.getContent()));
+        if (!alreadySaved) saved.add(message);
+        store.saveConversation(projectId, conversationId, saved);
+        if (workspace != null && !alreadySaved) {
+            workspace.conversationMessages.add(message);
+            if (workspace == visibleWorkspace) workspace.updateConversationArea();
+        }
+        MainFrame active = visibleWorkspace;
+        if (active != null && active.assistantSidebar != null) active.assistantSidebar.refresh(true);
+    }
+
     private List<ConversationRecord> modeConversations(String projectId) {
         return projectStore.loadStartedConversations(projectId);
     }
@@ -414,7 +471,8 @@ public class MainFrame extends JFrame {
         source.workspaceMode=mode;source.cardLayout.show(source.cardPanel,"workspace");source.activeCard="workspace";source.applyWorkspaceMode();source.updateConversationArea();source.refreshAssistantSidebar();
     }
     private void applyWorkspaceMode(){
-        if(assistantSidebar!=null)assistantSidebar.setWorkspaceMode(workspaceMode);
+        if(assistantSidebar!=null)assistantSidebar.refresh(true);
+        updateDraftProjectButton();
         showProjectSidebar(!"office".equals(workspaceMode));
         if(conversationListButton!=null)conversationListButton.setVisible(true);
         if(projectHomeButton!=null)projectHomeButton.setEnabled(!"office".equals(workspaceMode));
@@ -655,7 +713,11 @@ public class MainFrame extends JFrame {
         brandSubtitle.setForeground(new Color(148, 163, 184));
         brandPanel.add((Component)brandLabel, "North");
         brandPanel.add((Component)brandSubtitle, "South");
-        topPanel.add((Component)brandPanel, "West");
+        JPanel brandGroup = new JPanel(new BorderLayout(UIScale.scale(8), 0));
+        brandGroup.setOpaque(false);
+        brandGroup.add(new JLabel(brandIcon("dongyao-symbol.png", 34, 28)), BorderLayout.WEST);
+        brandGroup.add(brandPanel, BorderLayout.CENTER);
+        topPanel.add(brandGroup, BorderLayout.WEST);
         topPanel.add((Component)buttonPanel, "Center");
         topPanel.add((Component)modeAnchorPanel, "East");
         this.fileTree = new JTree(new DefaultMutableTreeNode("未选择项目"));
@@ -768,6 +830,17 @@ public class MainFrame extends JFrame {
         this.add((Component)this.cardPanel, "Center");
         this.refreshProjectList();
         this.showProjectHome();
+    }
+
+    static ImageIcon brandIcon(String name, int width, int height) {
+        java.net.URL resource = MainFrame.class.getResource("/icons/" + name);
+        if (resource == null) return null;
+        ImageIcon source = new ImageIcon(resource);
+        double scale = Math.min(UIScale.scale(width) / (double) source.getIconWidth(),
+                UIScale.scale(height) / (double) source.getIconHeight());
+        return new ImageIcon(source.getImage().getScaledInstance(
+                Math.max(1, (int) Math.round(source.getIconWidth() * scale)),
+                Math.max(1, (int) Math.round(source.getIconHeight() * scale)), java.awt.Image.SCALE_SMOOTH));
     }
 
     static void installWindowIcon(java.awt.Window window) {
@@ -926,7 +999,7 @@ public class MainFrame extends JFrame {
         }
         projectListModel.clear();
         for (ProjectRecord project : projectStore.loadProjects()) {
-            projectListModel.addElement(project);
+            if (!projectStore.isRecentProject(project)) projectListModel.addElement(project);
         }
     }
 
@@ -1075,34 +1148,7 @@ public class MainFrame extends JFrame {
     }
 
     private void createProject() {
-        ProjectTypeSelectionDialog.Selection selection = ProjectTypeSelectionDialog.choose(this,
-                config.getDigitalDonganTemplateSvnUrl());
-        if (selection == null) {
-            return;
-        }
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        chooser.setDialogTitle("选择新项目所在文件夹");
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
-            return;
-        }
-        String name = JOptionPane.showInputDialog(applicationHost, "新项目文件夹名：", "新建项目", JOptionPane.PLAIN_MESSAGE);
-        if (name == null || name.trim().length() == 0) {
-            return;
-        }
-        if (ProjectTypeSelectionDialog.DIGITAL_DONGAN_TEMPLATE.equals(selection.getProjectType())) {
-            rememberTemplateUrl(selection.getTemplateSvnUrl());
-            createDigitalDonganTemplateProject(chooser.getSelectedFile(), name.trim(), selection.getTemplateSvnUrl());
-            return;
-        }
-        try {
-            File projectDir = projectFileService.createFolder(chooser.getSelectedFile(), chooser.getSelectedFile(), name.trim());
-            ProjectRecord record = projectStore.addOrUpdateProject(projectDir);
-            refreshProjectList();
-            openProject(record);
-        } catch (Exception ex) {
-            showError("新建项目失败", ex);
-        }
+        chooseProject(true);
     }
 
     private void rememberTemplateUrl(String templateUrl) {
@@ -1181,7 +1227,7 @@ public class MainFrame extends JFrame {
     private JPanel sidebarCards;private CardLayout sidebarLayout;private AssistantSidebar assistantSidebar;private boolean showingProjectFiles;
     private JPanel buildAssistantSidebar(){
         sidebarLayout=new CardLayout();sidebarCards=new JPanel(sidebarLayout);
-        assistantSidebar=new AssistantSidebar(projectStore,()->startConversationIn(currentProject),()->{createProject();refreshAssistantSidebar();},()->LocalKnowledge.open(applicationHost),()->RecentDocuments.open(applicationHost,file->openOfficePreview(file,true)),(project,chat)->activateConversation(project,chat),project->startConversationIn(project),()->{for(MainFrame workspace:conversationWorkspaces.values())if(workspace.currentWorker!=null&&!workspace.currentWorker.isDone()){JOptionPane.showMessageDialog(applicationHost,"任务执行中暂不能删除或重命名，请先结束任务。");return true;}return false;});
+        assistantSidebar=new AssistantSidebar(projectStore,()->startConversationIn(null),()->{createProject();refreshAssistantSidebar();},()->LocalKnowledge.open(applicationHost),()->RecentDocuments.open(applicationHost,file->openOfficePreview(file,true)),(project,chat)->activateConversation(project,chat),project->startConversationIn(project),()->{for(MainFrame workspace:conversationWorkspaces.values())if(workspace.currentWorker!=null&&!workspace.currentWorker.isDone()){JOptionPane.showMessageDialog(applicationHost,"任务执行中暂不能删除或重命名，请先结束任务。");return true;}return false;});
         sidebarCards.add(assistantSidebar,"history");sidebarCards.add(buildProjectPanel(),"files");return sidebarCards;
     }
     private void refreshAssistantSidebar(){if(assistantSidebar!=null)assistantSidebar.selected(currentConversation==null?null:currentConversation.getId());}
@@ -1351,7 +1397,7 @@ public class MainFrame extends JFrame {
         this.styleToolbarButton(this.messageAttachmentButton);
         this.styleMessageActionButton(this.messageAttachmentButton);
         this.messageAttachmentButton.addActionListener(e -> this.codingAttachments.chooseFiles());
-        JPanel sendButtonWrapper = new JPanel(new FlowLayout(2, 6, 0));
+        JPanel sendButtonWrapper = composerActions();
         sendButtonWrapper.setOpaque(false);
         sendButtonWrapper.add(this.messageAttachmentButton);
         sendButtonWrapper.add(createContextButton(false));
@@ -1599,9 +1645,9 @@ public class MainFrame extends JFrame {
         JScrollPane databaseRequirementScrollPane = new JScrollPane(this.databaseRequirementArea);
         databaseRequirementScrollPane.setBorder(BorderFactory.createEmptyBorder());
         inputPanel.add((Component)databaseRequirementScrollPane, "Center");
-        JPanel databaseSendWrapper = new JPanel(new FlowLayout(2, 6, 0));
+        JPanel databaseSendWrapper = composerActions();
         databaseSendWrapper.setOpaque(false);
-        databaseSendWrapper.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 4));
+        databaseSendWrapper.setBorder(BorderFactory.createEmptyBorder(0, 8, UIScale.scale(3), 4));
         JButton addDatabaseAttachment = new JButton("+");
         this.styleToolbarButton(addDatabaseAttachment);
         this.styleMessageActionButton(addDatabaseAttachment);
@@ -2184,6 +2230,12 @@ public class MainFrame extends JFrame {
         return heading;
     }
 
+    private JPanel composerActions() {
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
+        return actions;
+    }
+
     private JPanel composerFooter(JPanel actions, boolean database) {
         final JButton[] attachmentAction={null};for(Component component:actions.getComponents())if(component instanceof JButton&&"+".equals(((JButton)component).getText())){attachmentAction[0]=(JButton)component;actions.remove(component);}
 
@@ -2265,7 +2317,7 @@ public class MainFrame extends JFrame {
     }
 
     private void appendAssistantAvatar(StyledDocument document, boolean latest) throws BadLocationException {
-        String title="东曜·灵犀"+(latest?"  （最新）":"");
+        String title="灵犀"+(latest?"  （最新）":"");
         JLabel identity=new JLabel(title,MascotAssets.avatar(UIScale.scale(26)),javax.swing.SwingConstants.LEFT);
         Font base=UIManager.getFont("Label.font");if(base!=null)identity.setFont(base.deriveFont(Font.BOLD,(float)scaledRichTextSize(14)));
         identity.setForeground(new Color(66,95,138));identity.setOpaque(false);identity.setVerticalAlignment(javax.swing.SwingConstants.CENTER);
@@ -2329,16 +2381,30 @@ public class MainFrame extends JFrame {
     }
 
     private void chooseProject() {
+        chooseProject(false);
+    }
+
+    private void chooseProject(boolean add) {
         JFileChooser chooser = new JFileChooser();
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        chooser.setDialogTitle("选择项目目录");
+        chooser.setDialogTitle(add ? "选择要绑定的本地目录" : "选择项目目录");
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
 
         final File selectedDirectory = chooser.getSelectedFile();
         try {
-            ProjectRecord record = projectStore.addOrUpdateProject(selectedDirectory);
+            String alias = null;
+            if (add) {
+                File selected = selectedDirectory.getCanonicalFile();
+                String existingName = projectStore.loadProjects().stream()
+                        .filter(project -> selected.equals(new File(project.getPath())))
+                        .map(ProjectRecord::getName).findFirst().orElse("");
+                alias = (String)JOptionPane.showInputDialog(applicationHost, "项目名称（可选，留空使用目录名）",
+                        "添加项目", JOptionPane.PLAIN_MESSAGE, null, null, existingName);
+                if (alias == null) return;
+            }
+            ProjectRecord record = projectStore.addOrUpdateProject(selectedDirectory, alias);
             refreshProjectList();
             openProject(record);
         } catch (Exception ex) {
@@ -3499,7 +3565,7 @@ public class MainFrame extends JFrame {
             KnowledgeIndex.Result found;final StringBuilder streamed=new StringBuilder();
             protected String doInBackground()throws Exception{
                 found=KnowledgeIndex.search(KnowledgeLibrary.home(),question,true);
-                if(found.citations.isEmpty())return "知识库中未找到足够依据。请补充资料或使用更具体的关键词。";
+                if(found.citations.isEmpty())return found.status+"。";
                 OpenAiCompatibleClient client=contextClient(requestConfig, false);
                 client.setReasoningListener(delta->SwingUtilities.invokeLater(()->{if(!isDone()){answer.setThinkingContent(answer.getThinkingContent()+delta);updateConversationArea();}}));
                 return client.knowledgeChatStream(question,found.context,delta->publish(delta));
@@ -6181,10 +6247,119 @@ public class MainFrame extends JFrame {
         if(explicit||!previewDismissed){previewDismissed=false;setOfficeVisible(true);}
     }
     private void showCodeWorkspace(){if(workspaceVerticalSplitPane!=null&&!workspaceVerticalSplitPane.getTopComponent().isVisible()){workspaceVerticalSplitPane.getTopComponent().setVisible(true);workspaceVerticalSplitPane.setDividerSize(6);workspaceVerticalSplitPane.setDividerLocation(.32);workspaceVerticalSplitPane.revalidate();}}
+    private JButton draftProjectButton;
+
+    private JButton createDraftProjectButton() {
+        JButton button = new JButton("", new SidebarIcon(1)) {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                Graphics2D g = (Graphics2D)graphics.create();
+                try {
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setColor(new Color(85, 103, 128));
+                    g.setStroke(new java.awt.BasicStroke(UIScale.scale(1.35f),
+                            java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    int x = getWidth() - UIScale.scale(14), y = getHeight() / 2, spread = UIScale.scale(3);
+                    g.drawPolyline(new int[]{x - spread, x, x + spread},
+                            new int[]{y - 1, y + spread - 1, y - 1}, 3);
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(false);
+        draftProjectButton = button;
+        button.putClientProperty("JButton.buttonType", "borderless");
+        button.setHorizontalAlignment(javax.swing.SwingConstants.LEADING);
+        button.setIconTextGap(UIScale.scale(7));
+        button.setMargin(new Insets(2, 5, 2, 19));
+        button.setForeground(new Color(69, 89, 115));
+        updateDraftProjectButton();
+        button.addActionListener(e -> {
+            JPopupMenu projects = new JPopupMenu();
+            ButtonGroup choices = new ButtonGroup();
+            addDraftProjectOption(projects, choices, null);
+            List<ProjectRecord> existing = projectStore.loadProjects();
+            boolean hasProjects = existing.stream().anyMatch(project -> !projectStore.isRecentProject(project));
+            if (hasProjects) projects.addSeparator();
+            for (ProjectRecord project : existing) {
+                if (!projectStore.isRecentProject(project)) addDraftProjectOption(projects, choices, project);
+            }
+            projects.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(210, 220, 234), 1, true),
+                    BorderFactory.createEmptyBorder(UIScale.scale(4), UIScale.scale(3),
+                            UIScale.scale(4), UIScale.scale(3))));
+            Dimension menuSize = projects.getPreferredSize();
+            projects.setPopupSize(Math.max(button.getWidth(), Math.max(UIScale.scale(148), menuSize.width)), menuSize.height);
+            projects.show(button, 0, button.getHeight() + UIScale.scale(3));
+        });
+        return button;
+    }
+
+    private void updateDraftProjectButton() {
+        if (draftProjectButton == null) return;
+        ProjectRecord project = currentProject;
+        boolean unassigned = project == null || projectStore.isRecentProject(project);
+        String name = unassigned ? "不选择项目" : project.getName();
+        draftProjectButton.setText(oneLine(name, 22));
+        draftProjectButton.setToolTipText(unassigned ? "新对话会保存在最近" : project.getPath());
+        draftProjectButton.getAccessibleContext().setAccessibleName("选择项目 · " + name);
+        draftProjectButton.setVisible(currentConversation == null);
+    }
+
+    private void addDraftProjectOption(JPopupMenu menu, ButtonGroup choices, ProjectRecord project) {
+        boolean selected = project == null ? currentProject == null || projectStore.isRecentProject(currentProject)
+                : currentProject != null && currentProject.getId().equals(project.getId());
+        JRadioButtonMenuItem item = new JRadioButtonMenuItem(
+                project == null ? "不选择项目" : project.getName(), selected);
+        if (project != null) item.setToolTipText(project.getPath());
+        item.addActionListener(e -> {
+            if (!selected && currentConversation == null) changeDraftProject(project);
+        });
+        choices.add(item);
+        menu.add(item);
+    }
+
+    private void changeDraftProject(ProjectRecord project) {
+        if (codingAttachments.isImporting()) {
+            setStatus("请等附件导入完成，再切换项目。");
+            return;
+        }
+        if (project != null && !new File(project.getPath()).isDirectory()) {
+            showError("切换项目失败", new IOException("项目绑定的本地目录不存在。"));
+            return;
+        }
+        String draft = requirementArea.getText();
+        startConversationIn(project, workspaceMode);
+        MainFrame target = visibleWorkspace;
+        if (target != null && target != this && target.currentConversation == null) {
+            target.requirementArea.setText(draft);
+            target.codingAttachments.restore(target.codingAttachments.getScope(), codingAttachments.takeForSend());
+            requirementArea.setText("");
+        }
+    }
+
+    static void renameSidebarProject(ProjectStore store, ProjectRecord project, String alias) throws IOException {
+        store.renameProject(project.getId(), alias);
+        String name = alias.trim().isEmpty() ? new File(project.getPath()).getName() : alias.trim();
+        project.setName(name);
+        Set<MainFrame> views = new HashSet<>(conversationWorkspaces.values());
+        if (visibleWorkspace != null) views.add(visibleWorkspace);
+        for (MainFrame view : views) {
+            if (view.currentProject != null && project.getId().equals(view.currentProject.getId())) {
+                view.currentProject.setName(name);
+                view.updateDraftProjectButton();
+            }
+        }
+    }
+
     private JComponent resizableComposer(java.awt.Component timeline,JPanel input,boolean database){
         ComposerWorkspace workspace=new ComposerWorkspace(timeline,input,
                 database?databaseRequirementArea:requirementArea,
                 ()->database?databaseConversationMessages.isEmpty():conversationMessages.isEmpty());
+        if (!database) workspace.setDraftProjectSelector(createDraftProjectButton());
         workspace.setWelcomeActions(()->database?"database":workspaceMode,mode->{
             if("database".equals(mode))showDatabaseWorkspace();
             else switchAssistantMode(mode);
@@ -6489,19 +6664,19 @@ public class MainFrame extends JFrame {
         if (sendButton != null) {
             sendButton.setText("中断");
             sendButton.setEnabled(true);
-            sendButton.setBackground(new Color(220, 53, 69));
+            sendButton.setBackground(INTERRUPT_COLOR);
             sendButton.setForeground(Color.WHITE);
         }
         if (databaseSendButton != null) {
             databaseSendButton.setText("中断");
             databaseSendButton.setEnabled(true);
-            databaseSendButton.setBackground(new Color(220, 53, 69));
+            databaseSendButton.setBackground(INTERRUPT_COLOR);
             databaseSendButton.setForeground(Color.WHITE);
         }
         if (generateButton != null) {
             generateButton.setText("中断");
             generateButton.setEnabled(true);
-            generateButton.setBackground(new Color(220, 53, 69));
+            generateButton.setBackground(INTERRUPT_COLOR);
             generateButton.setForeground(Color.WHITE);
         }
         busyTimer.start();
@@ -6789,6 +6964,8 @@ public class MainFrame extends JFrame {
     }
 
     private float userMessagePreferredWidth(JTextPane pane, StyledDocument doc, int start, int end) throws BadLocationException {
+        // The sender label occupies its own paragraph, outside the bubble.
+        start = Math.min(end, doc.getParagraphElement(start).getEndOffset());
         int cp;
         float widest = 0.0f;
         float line = 0.0f;
@@ -6805,7 +6982,7 @@ public class MainFrame extends JFrame {
             line += (float)pane.getFontMetrics(font).stringWidth(new String(Character.toChars(cp)));
         }
         widest = Math.max(widest, line);
-        return Math.max(UIScale.scale(160.0f), widest * (float)((ConversationTextPane)pane).zoom + UIScale.scale(28.0f));
+        return widest * (float)((ConversationTextPane)pane).zoom + 8f;
     }
 
     private void updateConversationArea() {

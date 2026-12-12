@@ -97,6 +97,12 @@ public class SettingsDialog extends JDialog {
             autoModelWindowBox.setSelected(true);
         });
         addRow(advancedPanel,row++,"快速配置",internalModel);
+        JButton retrieval=new JButton("配置嵌入与重排模型");
+        retrieval.addActionListener(e->{
+            try{RetrievalModels.configure(this);}
+            catch(java.io.IOException ex){JOptionPane.showMessageDialog(this,ex.getMessage(),"知识库检索",JOptionPane.WARNING_MESSAGE);}
+        });
+        addRow(advancedPanel,row++,"知识库检索",retrieval);
         JButton updates=new JButton("检查更新 / 启动检测设置");updates.addActionListener(e->com.company.aicoding.update.UpdateController.show(getOwner()));addRow(softwareForm,softwareRow++,"软件更新",updates);
         JButton market=new JButton("打开内网软件市场");market.addActionListener(e->PluginMarketDialog.show(this));addRow(softwareForm,softwareRow++,"应用与环境",market);
         int advancedRow = row;JButton renderer=new JButton("本地 / 内网服务器预览设置");renderer.addActionListener(e->{ExtensionsDialog dialog=new ExtensionsDialog((JFrame)getOwner(),new java.util.HashSet<String>(),()->{});dialog.selectTab("预览引擎");dialog.setVisible(true);});addRow(softwareForm,softwareRow++,"文档预览",renderer);

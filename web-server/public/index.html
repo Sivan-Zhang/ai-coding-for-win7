@@ -2,16 +2,16 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>东安智码 · AI 工作空间</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/vendor/codemirror/lib/codemirror.css"><link rel="stylesheet" href="/vendor/codemirror/addon/fold/foldgutter.css"><link rel="stylesheet" href="/vendor/codemirror/addon/dialog/dialog.css"><link rel="stylesheet" href="/enhancements.css">
+  <title>东曜·灵犀 · AI 工作空间</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/vendor/codemirror/lib/codemirror.css"><link rel="stylesheet" href="/vendor/codemirror/addon/fold/foldgutter.css"><link rel="stylesheet" href="/vendor/codemirror/addon/dialog/dialog.css"><link rel="stylesheet" href="/enhancements.css">
 </head>
 <body>
   <div id="auth-screen" class="auth-screen">
-    <div class="welcome"><div class="login-brand"><div class="brand-mark">DA</div><div><strong>东安智码</strong><span>DONGAN CODEWISE</span></div></div><div class="login-copy"><div class="eyebrow">精于代码 · 成于协作</div><h1>让代码更高效。<br><span>让想法更有用。</span></h1><p>从代码迭代到日常小工具，<br>和 AI 一起，把每个好想法变成可用的作品。</p><div class="login-capabilities"><span>⌘ 智能开发</span><span>▦ 数据协作</span><span>◇ 工具共享</span></div></div><div class="engineering-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="art-axis"></div><span class="art-label">IDEA → CODE → VALUE</span></div><div class="welcome-foot">中国航发哈尔滨东安发动机有限公司<span>东安智码 · 开发与创作平台</span></div></div>
+    <div class="welcome"><div class="login-brand"><div class="brand-mark">DA</div><div><strong>东曜·灵犀</strong><span>LINGXI</span></div></div><div class="login-copy"><div class="eyebrow">精于代码 · 成于协作</div><h1>让代码更高效。<br><span>让想法更有用。</span></h1><p>从代码迭代到日常小工具，<br>和 AI 一起，把每个好想法变成可用的作品。</p><div class="login-capabilities"><span>⌘ 智能开发</span><span>▦ 数据协作</span><span>◇ 工具共享</span></div></div><div class="engineering-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="art-axis"></div><span class="art-label">IDEA → CODE → VALUE</span></div><div class="welcome-foot">中国航发哈尔滨东安发动机有限公司<span>东曜·灵犀 · 开发与创作平台</span></div></div>
     <form id="auth-form" class="auth-card"><span class="eyebrow">开始你的工作</span><h2 id="auth-title">欢迎回来</h2><p id="auth-description" class="muted">登录后继续你的项目。</p><label>用户名<input id="username" autocomplete="username" required maxlength="30" placeholder="输入用户名"></label><label>密码<input id="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128" placeholder="输入密码（至少 10 位）"></label><p id="auth-error" class="error" role="alert"></p><button id="auth-submit" class="primary" type="submit">登录</button><button id="auth-switch" class="text-button" type="button">创建账号</button><p class="fine">代码开发 · 办公提效 · 分享创造</p></form>
   </div>
   <div id="workspace" class="workspace hidden">
     <aside class="sidebar">
-      <a class="brand" href="/"><span class="brand-mark small">DA</span><span>东安智码<small>AI 工作空间</small></span></a>
+      <a class="brand" href="/"><span class="brand-mark small">DA</span><span>东曜·灵犀<small>AI 工作空间</small></span></a>
       <button id="new-project" class="new-project">＋ 新建项目</button>
       <div class="side-label">我的项目 <span id="project-count">0</span></div>
       <nav id="project-list" class="project-list" aria-label="项目列表"></nav>

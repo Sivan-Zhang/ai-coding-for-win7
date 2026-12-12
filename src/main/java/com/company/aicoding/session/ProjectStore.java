@@ -7,7 +7,10 @@ import com.company.aicoding.database.DatabaseSessionState;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,7 +54,57 @@ public class ProjectStore {
         }
     }
 
+    // Keep the old default workspace as backing storage for unassigned conversations.
+    public ProjectRecord recentProject() throws IOException {
+        File directory = new File(baseDir, "workspaces/个人工作");
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("无法打开最近对话目录");
+        return addOrUpdateProject(directory);
+    }
+
+    public boolean isRecentProject(ProjectRecord project) {
+        return new File(baseDir, "workspaces/个人工作").getAbsoluteFile()
+                .equals(new File(project.getPath()).getAbsoluteFile());
+    }
+
+    public ConversationRecord moveConversation(String sourceId, String conversationId, String targetId)
+            throws IOException {
+        List<ConversationRecord> source = loadAllConversations(sourceId);
+        ConversationRecord moving = source.stream()
+                .filter(record -> conversationId.equals(record.getId()) && !record.isArchived())
+                .findFirst().orElseThrow(() -> new IOException("对话已移动或删除，请刷新后重试。"));
+        if (sourceId.equals(targetId)) return moving;
+        List<ConversationRecord> target = loadAllConversations(targetId);
+        Path from = conversationDir(sourceId, conversationId).toPath();
+        Path to = conversationDir(targetId, conversationId).toPath();
+        Files.createDirectories(to.getParent());
+        Files.move(from, to);
+        List<ConversationRecord> previousTarget = new ArrayList<>(target);
+        target.add(moving);
+        source.remove(moving);
+        try {
+            saveConversations(targetId, target);
+            saveConversations(sourceId, source);
+        } catch (IOException failure) {
+            try {
+                saveConversations(targetId, previousTarget);
+            } catch (IOException rollback) {
+                failure.addSuppressed(rollback);
+            }
+            try {
+                Files.move(to, from);
+            } catch (IOException rollback) {
+                failure.addSuppressed(rollback);
+            }
+            throw failure;
+        }
+        return moving;
+    }
+
     public ProjectRecord addOrUpdateProject(File projectDirectory) throws IOException {
+        return addOrUpdateProject(projectDirectory, null);
+    }
+
+    public ProjectRecord addOrUpdateProject(File projectDirectory, String alias) throws IOException {
         File canonical = projectDirectory.getCanonicalFile();
         if (!canonical.isDirectory()) {
             throw new IOException("项目目录不存在：" + canonical.getAbsolutePath());
@@ -69,13 +122,30 @@ public class ProjectStore {
             record = new ProjectRecord(id, canonical.getName(), canonical.getAbsolutePath(), System.currentTimeMillis());
             projects.add(record);
         } else {
-            record.setName(canonical.getName());
             record.setPath(canonical.getAbsolutePath());
             record.setLastOpenedAt(System.currentTimeMillis());
         }
+        if (alias != null) record.setName(projectDisplayName(canonical, alias));
         saveProjects(projects);
         ensureProjectDir(id);
         return record;
+    }
+
+    public void renameProject(String projectId, String alias) throws IOException {
+        List<ProjectRecord> projects = loadProjects();
+        for (ProjectRecord project : projects) {
+            if (projectId.equals(project.getId()) && !isRecentProject(project)) {
+                project.setName(projectDisplayName(new File(project.getPath()), alias));
+                saveProjects(projects);
+                return;
+            }
+        }
+        throw new IOException("项目已移除，请刷新后重试。");
+    }
+
+    private String projectDisplayName(File directory, String alias) {
+        String name = alias.trim();
+        return name.isEmpty() ? directory.getName() : name;
     }
 
     public List<ConversationMessage> loadConversation(String projectId) {
@@ -212,8 +282,18 @@ public class ProjectStore {
     public void saveConversation(String projectId, String conversationId,
                                  List<ConversationMessage> messages) throws IOException {
         ensureConversationDir(projectId, conversationId);
-        objectMapper.writerWithDefaultPrettyPrinter().writeValue(
-                conversationMessagesFile(projectId, conversationId), messages);
+        Path target = conversationMessagesFile(projectId, conversationId).toPath();
+        Path pending = Files.createTempFile(target.getParent(), ".messages-", ".tmp");
+        try {
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(pending.toFile(), messages);
+            try {
+                Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(pending);
+        }
         long lastMessageAt=0;for(ConversationMessage message:messages)lastMessageAt=Math.max(lastMessageAt,message.getTimestamp());
         touchConversation(projectId, conversationId,lastMessageAt);
     }
@@ -354,6 +434,21 @@ public class ProjectStore {
         objectMapper.writerWithDefaultPrettyPrinter().writeValue(projectsFile, projects);
     }
 
+    public boolean projectsSortedByUpdate() {
+        Path file = new File(baseDir, "project-order.txt").toPath();
+        try {
+            return "updated".equals(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim());
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    public void setProjectsSortedByUpdate(boolean enabled) throws IOException {
+        Files.createDirectories(baseDir.toPath());
+        Files.write(new File(baseDir, "project-order.txt").toPath(),
+                (enabled ? "updated" : "manual").getBytes(StandardCharsets.UTF_8));
+    }
+
     public synchronized void moveProject(String projectId, String targetId) throws IOException {
         List<ProjectRecord> projects = loadProjects();
         ProjectRecord moving = null;
@@ -364,7 +459,7 @@ public class ProjectStore {
             if (targetId.equals(project.getId())) target = index;
         }
         if (moving == null || target < 0 || projectId.equals(targetId)
-                || "个人工作".equals(moving.getName()) || "个人工作".equals(projects.get(target).getName())) return;
+                || isRecentProject(moving) || isRecentProject(projects.get(target))) return;
         projects.remove(moving);
         projects.add(target, moving);
         saveProjects(projects);
@@ -391,7 +486,18 @@ public class ProjectStore {
     private void saveConversations(String projectId, List<ConversationRecord> conversations) throws IOException {
         ensureProjectDir(projectId);
         sortConversations(conversations);
-        objectMapper.writerWithDefaultPrettyPrinter().writeValue(conversationsIndexFile(projectId), conversations);
+        Path target = conversationsIndexFile(projectId).toPath();
+        Path temporary = Files.createTempFile(target.getParent(), ".conversations-", ".tmp");
+        try {
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(temporary.toFile(), conversations);
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     private ConversationRecord defaultConversation(String projectId) {

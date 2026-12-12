@@ -36,6 +36,7 @@ public class AiCodingClientApp {
                 SingleInstance.attach(frame);
                 frame.resumeEmployeeLogin();
                 frame.setVisible(true);
+                com.company.aicoding.ui.KnowledgeIndex.startBackgroundUpdates();
                 com.company.aicoding.ui.ScreenshotHotkey.initialize(com.company.aicoding.ui.MainFrame::captureScreenshot);
                 com.company.aicoding.update.UpdateController.start(frame);
             }

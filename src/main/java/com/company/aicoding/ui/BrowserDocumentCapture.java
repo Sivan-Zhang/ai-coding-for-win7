@@ -23,7 +23,7 @@ final class BrowserDocumentCapture {
             throw new IOException("自动提取目前支持 Windows。");
         }
         long handle = findBrowserWindow();
-        if (handle == 0) throw new IOException("请打开网页所在的浏览器窗口，再切回智码提取。");
+        if (handle == 0) throw new IOException("请打开网页所在的浏览器窗口，再切回灵犀提取。");
         Path job = Files.createTempDirectory("codewise-browser-");
         Path script = job.resolve("read-document.ps1");
         Path output = job.resolve("document.txt");
@@ -42,7 +42,7 @@ final class BrowserDocumentCapture {
             int code = process.exitValue();
             if (code == 3 || code == 4) throw new IOException("浏览器未提供可读取的正文。请确认当前标签页已加载。");
             if (code != 0 || !Files.isRegularFile(output) || Files.size(output) > 200_000) {
-                throw new IOException("Windows 无法读取这个标签页。");
+                throw new IOException("Windows 无法读取此标签页，请检查浏览器或 PowerShell 是否受限。");
             }
             return previewText(new String(Files.readAllBytes(output), StandardCharsets.UTF_8));
         } catch (InterruptedException cancelled) {
@@ -74,14 +74,15 @@ final class BrowserDocumentCapture {
             char[] className = new char[100];
             user.GetClassName(window, className, className.length);
             String type = com.sun.jna.Native.toString(className);
-            if (!type.startsWith("Chrome_WidgetWin_") && !type.equals("MozillaWindowClass")) return true;
+            boolean ie = type.equals("IEFrame");
+            if (!ie && !type.startsWith("Chrome_WidgetWin_") && !type.equals("MozillaWindowClass")) return true;
             WinUser.WINDOWPLACEMENT placement = new WinUser.WINDOWPLACEMENT();
             if (!user.GetWindowPlacement(window, placement).booleanValue() || placement.showCmd == WinUser.SW_SHOWMINIMIZED) return true;
             IntByReference pid = new IntByReference();
             user.GetWindowThreadProcessId(window, pid);
             try {
                 String image = Kernel32Util.QueryFullProcessImageName(pid.getValue(), 0);
-                if (OfficeBrowser.rank(image, "") < 0) return true;
+                if (!(ie && new File(image).getName().equalsIgnoreCase("iexplore.exe")) && OfficeBrowser.rank(image, "") < 0) return true;
             } catch (RuntimeException denied) {
                 return true;
             }

@@ -87,6 +87,14 @@ public class OpenAiCompatibleClient {
 
     private final AppConfig config;
     private final OkHttpClient httpClient;
+    private volatile boolean requestCancelled;
+    private volatile okhttp3.Call activeModelCall;
+
+    public void cancelRequest() {
+        requestCancelled = true;
+        okhttp3.Call call = activeModelCall;
+        if (call != null) call.cancel();
+    }
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final RequestContextManager contextManager;
     private java.util.function.Consumer<String> contextProgress;
@@ -405,12 +413,12 @@ public class OpenAiCompatibleClient {
 
     public String chat(String userMessage, List<SelectedFile> selectedFiles, String conversationContext) throws IOException {
         return chat(userMessage, selectedFiles, conversationContext,
-                "你是东曜·灵犀，企业内网智能工作助手。可以解释代码、讨论方案、回答问题。不要编造没有看到的文件内容；如果需要更多上下文，请明确说明。");
+                "你是灵犀，企业内网智能工作助手。可以解释代码、讨论方案、回答问题。不要编造没有看到的文件内容；如果需要更多上下文，请明确说明。");
     }
 
-    public String chatAsMascot(String userMessage, String conversationContext) throws IOException {
+    public String chatTemporarily(String userMessage, String conversationContext) throws IOException {
         return chat(userMessage, java.util.Collections.emptyList(), conversationContext,
-                "你叫发仔，是东曜·灵犀的快捷对话助手。被问到身份时，介绍自己为发仔，软件名是东曜·灵犀。简洁回答问题；没有提供的文件内容不要猜测。");
+                "你叫灵犀，是智能助手。被问到身份时，介绍自己为灵犀。简洁回答问题；没有提供的文件内容不要猜测。");
     }
 
     private String chat(String userMessage, List<SelectedFile> selectedFiles, String conversationContext,
@@ -438,7 +446,7 @@ public class OpenAiCompatibleClient {
         addQwenOptions(request);
 
         List<Map<String, Object>> messages = buildChatMessages(userMessage, selectedFiles, conversationContext,
-                "You are Dongyao Lingxi (东曜·灵犀), an enterprise work assistant. You may explain code, discuss plans, and answer questions. Do not invent file contents you have not seen. If more context is needed, say exactly what should be inspected.");
+                "You are Lingxi (灵犀), an enterprise work assistant. You may explain code, discuss plans, and answer questions. Do not invent file contents you have not seen. If more context is needed, say exactly what should be inspected.");
         request.put("messages", messages);
 
         return streamTextWithFallback(request, listener);
@@ -1029,7 +1037,7 @@ public class OpenAiCompatibleClient {
         addQwenOptions(request);
 
         List<Map<String, String>> messages = new ArrayList<Map<String, String>>();
-        messages.add(message("system", "你是东曜·灵犀数据库助手。你必须根据工具返回的真实结果逐步工作，"
+        messages.add(message("system", "你是灵犀数据库助手。你必须根据工具返回的真实结果逐步工作，"
                 + "不得凭空猜测数据库结构或数据。每轮只返回一个合法 JSON action，不要 Markdown 或额外文字。"
                 + "可用 action："
                 + "testConnection（测试连接）；"
@@ -1125,7 +1133,7 @@ public class OpenAiCompatibleClient {
         request.put("max_tokens", config.getMaxTokens());
         addStructuredQwenOptions(request);
 
-        String systemPrompt = "You are Dongyao Lingxi (东曜·灵犀), an enterprise work assistant. Answer the user in Chinese based only on the provided project observations and attached images. "
+        String systemPrompt = "You are Lingxi (灵犀), an enterprise work assistant. Answer the user in Chinese based only on the provided project observations and attached images. "
                         + "Do not return JSON and do not ask for another tool call. Give the direct conclusion first. "
                         + "Never invent project facts: when evidence is insufficient, state precisely what was not found or not read.";
         StringBuilder prompt = new StringBuilder();
@@ -1252,22 +1260,20 @@ public class OpenAiCompatibleClient {
     }
 
     private Request withGatewayIdentity(Request request) throws IOException {
-        if (!request.url().encodedPath().endsWith("/gateway/chat/v1/chat/completions")) return request;
-        com.company.aicoding.account.AccountClient.Session account = com.company.aicoding.account.UsageTracker.session();
-        if (account == null || account.guest || account.employeeNumber.isEmpty()) {
-            throw new IOException("请先使用工号登录东曜·灵犀，再调用内网模型网关。");
-        }
-        return request.newBuilder()
-                .header("X-AI-App-Id", "jm-system")
-                .header("X-AI-Agent-Id", "ZM-Agent")
-                .header("X-AI-User-Account", account.employeeNumber)
-                .build();
+        Map<String,String> headers=com.company.aicoding.account.ModelGatewayIdentity.headersFor(request.url().encodedPath());
+        if(headers.isEmpty())return request;
+        Request.Builder builder=request.newBuilder();
+        headers.forEach(builder::header);
+        return builder.build();
     }
 
     private Response executeModelRequest(Request request) throws IOException {
         com.company.aicoding.account.UsageTracker.record("model_request");
         try {
-            Response response = httpClient.newCall(request).execute();
+            okhttp3.Call call = httpClient.newCall(request);
+            activeModelCall = call;
+            if (requestCancelled) call.cancel();
+            Response response = call.execute();
             com.company.aicoding.account.UsageTracker.record(response.isSuccessful()?"model_success":"model_failed");
             return response;
         }
@@ -1754,7 +1760,7 @@ public class OpenAiCompatibleClient {
 
     private String buildSystemPrompt() throws IOException {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("你是东曜·灵犀的代码修改助手。必须严格遵守以下规则：\n");
+        prompt.append("你是灵犀的代码修改助手。必须严格遵守以下规则：\n");
         prompt.append("1. 只允许修改用户提供的文件。\n");
         prompt.append("2. 不允许凭空创建未声明路径，除非用户明确要求且文件在提供列表中。\n");
         prompt.append("3. 返回结果必须是合法 JSON，不要输出 Markdown 代码块。\n");
@@ -1830,7 +1836,7 @@ public class OpenAiCompatibleClient {
 
     private String buildIntentSystemPrompt() {
         StringBuilder prompt = new StringBuilder();
-        prompt.append("你是东曜·灵犀的任务规划器。你只做意图分类，不要解决问题。\n");
+        prompt.append("你是灵犀的任务规划器。你只做意图分类，不要解决问题。\n");
         prompt.append("必须只返回合法 JSON，不要 Markdown，不要解释性前后缀。\n");
         prompt.append("intent 只能是 chat、inspect、modify、execute。\n");
         prompt.append("chat：普通问答、概念解释、无需读取项目文件也无需修改。\n");

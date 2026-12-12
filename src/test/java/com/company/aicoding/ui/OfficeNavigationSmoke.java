@@ -1,13 +1,42 @@
 package com.company.aicoding.ui;
-import com.company.aicoding.session.*;import javax.swing.*;import java.awt.*;import java.awt.event.*;import java.io.*;import java.nio.file.*;import java.lang.reflect.*;
-/** Exercises actual list hit-testing and project collapse, rather than renderer internals only. */
+
+import com.company.aicoding.session.ConversationMessage;
+import com.company.aicoding.session.ConversationRecord;
+import com.company.aicoding.session.ProjectRecord;
+import com.company.aicoding.session.ProjectStore;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.Collections;
+
 public final class OfficeNavigationSmoke {
- public static void main(String[] args)throws Exception{
-  File root=Files.createTempDirectory(new File("tmp").toPath(),"office-navigation-").toFile();ProjectStore store=new ProjectStore(new File(root,"data"));
-  File a=new File(root,"行政汇报"),b=new File(root,"年度计划");a.mkdirs();b.mkdirs();ProjectRecord p=store.addOrUpdateProject(a),q=store.addOrUpdateProject(b);
-  for(int i=0;i<8;i++){ConversationRecord c=store.createConversation(p.getId(),"汇报任务 "+i);store.setConversationMode(p.getId(),c.getId(),"office");Thread.sleep(3);}
-  ConversationRecord newest=store.createConversation(q.getId(),"最近更新的跨项目任务");store.setConversationMode(q.getId(),newest.getId(),"office");store.createConversation(q.getId(),"仅用于智码");
-  SwingUtilities.invokeAndWait(()->{try{WorkspaceTheme.install();final String[] opened={null};AssistantSidebar bar=new AssistantSidebar(store,()->{},()->{},()->{},(project,chat)->opened[0]=chat.getId(),project->{},()->false);bar.setWorkspaceMode("office");bar.setSize(330,800);AssistantSidebarSmoke.layout(bar);Field f=AssistantSidebar.class.getDeclaredField("list");f.setAccessible(true);JList<?> list=(JList<?>)f.get(bar);Object first=list.getModel().getElementAt(1);Field chat=first.getClass().getDeclaredField("chat");chat.setAccessible(true);if(!newest.getId().equals(((ConversationRecord)chat.get(first)).getId()))throw new AssertionError("Recent chats not sorted across projects");click(list,1);if(!newest.getId().equals(opened[0]))throw new AssertionError("Recent chat needs multiple clicks");int group=-1;for(int i=0;i<list.getModel().getSize();i++){Object row=list.getModel().getElementAt(i);Field project=row.getClass().getDeclaredField("project"),section=row.getClass().getDeclaredField("section"),more=row.getClass().getDeclaredField("more");project.setAccessible(true);section.setAccessible(true);more.setAccessible(true);if(section.get(row)==null&&project.get(row)!=null&&p.getId().equals(((ProjectRecord)project.get(row)).getId())&&chat.get(row)==null&&!more.getBoolean(row)){group=i;break;}}if(group<0)throw new AssertionError("Project group missing");int before=list.getModel().getSize();click(list,group);if(list.getModel().getSize()>=before)throw new AssertionError("First click did not collapse");click(list,group);if(list.getModel().getSize()!=before)throw new AssertionError("First click did not reopen");bar.refresh(true);if(!newest.getId().equals(((ConversationRecord)chat.get(list.getModel().getElementAt(1))).getId()))throw new AssertionError("Click changed recent order");System.out.println("PASS: cross-project office recents, single-click navigation and folder collapse, stable order");}catch(Exception e){throw new RuntimeException(e);}});System.exit(0);
- }
- private static void click(JList<?> list,int index){Rectangle r=list.getCellBounds(index,index);list.dispatchEvent(new MouseEvent(list,MouseEvent.MOUSE_CLICKED,System.currentTimeMillis(),0,60,r.y+5,1,false,MouseEvent.BUTTON1));}
+    public static void main(String[] args) throws Exception {
+        File root = Files.createTempDirectory("office-navigation-").toFile();
+        ProjectStore store = new ProjectStore(new File(root, "data"));
+        ProjectRecord recent = store.recentProject();
+        File a = new File(root, "Project A");
+        File b = new File(root, "Project B");
+        Files.createDirectories(a.toPath());
+        Files.createDirectories(b.toPath());
+        ProjectRecord first = store.addOrUpdateProject(a);
+        ProjectRecord second = store.addOrUpdateProject(b);
+        if (!store.isRecentProject(recent) || store.isRecentProject(first)) throw new AssertionError("Invalid recent grouping");
+        ConversationRecord chat = store.createConversation(recent.getId(), "Example", "office");
+        store.saveConversation(recent.getId(), chat.getId(),
+                Collections.singletonList(new ConversationMessage("user", "Example", 1L)));
+        store.saveContextCheckpoint(recent.getId(), chat.getId(), 1L, "Summary");
+        ProjectRecord[] stops = {first, second, recent};
+        ProjectRecord previous = recent;
+        for (ProjectRecord next : stops) {
+            store.moveConversation(previous.getId(), chat.getId(), next.getId());
+            if (!store.loadStartedConversations(previous.getId()).isEmpty()
+                    || store.loadStartedConversations(next.getId()).size() != 1
+                    || !"Example".equals(store.loadConversation(next.getId(), chat.getId()).get(0).getContent())
+                    || !"Summary".equals(store.loadCompactedContext(next.getId(), chat.getId()))
+                    || !"office".equals(store.conversationMode(next.getId(), chat.getId()))) {
+                throw new AssertionError("Conversation data did not follow the move");
+            }
+            previous = next;
+        }
+        System.out.println("Verified: Recent -> project A -> project B -> Recent.");
+    }
 }
