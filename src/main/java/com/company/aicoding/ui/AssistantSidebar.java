@@ -29,12 +29,53 @@ final class AssistantSidebar extends JPanel {
  private static final class Row{ProjectRecord project;ConversationRecord chat;int count;boolean more,recent;String section;Row(ProjectRecord p,ConversationRecord c,int n,boolean m){project=p;chat=c;count=n;more=m;}}
  AssistantSidebar(ProjectStore store,Runnable newChat,Runnable newProject,Runnable knowledge,BiConsumer<ProjectRecord,ConversationRecord> open,Consumer<ProjectRecord> create,BooleanSupplier busy){this(store,newChat,newProject,knowledge,()->{},open,create,busy);}
  AssistantSidebar(ProjectStore store,Runnable newChat,Runnable newProject,Runnable knowledge,Runnable recent,BiConsumer<ProjectRecord,ConversationRecord> open,Consumer<ProjectRecord> create,BooleanSupplier busy){
-  super(new BorderLayout(0,8));this.store=store;this.open=open;this.create=create;this.busy=busy;this.newProject=newProject;this.newChat=newChat;this.sortByUpdate=store.projectsSortedByUpdate();setBackground(new Color(245, 246, 248));setBorder(new EmptyBorder(8,8,8,8));
-  JPanel actions=new JPanel(new GridLayout(0,1,0,1));actions.setOpaque(false);actions.add(action("新建对话","FileView.fileIcon",newChat));actions.add(action("添加项目","FileView.directoryIcon",newProject));actions.add(action("本地知识库","FileView.hardDriveIcon",knowledge));actions.add(action("近期文档","FileView.fileIcon",recent));add(actions,BorderLayout.NORTH);
+  super(new BorderLayout(0,8));this.store=store;this.open=open;this.create=create;this.busy=busy;this.newProject=newProject;this.newChat=newChat;this.sortByUpdate=store.projectsSortedByUpdate();setBackground(WorkspaceTheme.SIDEBAR);setBorder(WorkspaceTheme.sidebarPadding());
+  JPanel actions=new JPanel(new GridLayout(0,1,0,UIScale.scale(3)));actions.setOpaque(false);actions.add(action("新建对话","FileView.fileIcon",newChat));actions.add(action("添加项目","FileView.directoryIcon",newProject));actions.add(action("本地知识库","FileView.hardDriveIcon",knowledge));actions.add(action("近期文档","FileView.fileIcon",recent));JPanel navigation = new JPanel(new BorderLayout(0, UIScale.scale(8)));
+  navigation.setOpaque(false);
+  navigation.add(actions, BorderLayout.NORTH);
+  navigation.add(createSearchField(), BorderLayout.SOUTH);
+  add(navigation, BorderLayout.NORTH);
   list.setBackground(getBackground());list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);list.setFixedCellHeight(com.formdev.flatlaf.util.UIScale.scale(30));list.setBorder(new EmptyBorder(4,0,4,0));list.setCellRenderer(new Renderer());JScrollPane scroll=new JScrollPane(list);scroll.setBorder(null);QuietScrollbars.install(scroll);enableProjectDrag();scroll.getVerticalScrollBar().setPreferredSize(new Dimension(com.formdev.flatlaf.util.UIScale.scale(6),0));scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);add(scroll);
   list.addMouseMotionListener(new MouseMotionAdapter(){public void mouseMoved(MouseEvent e){int next=at(e.getPoint());list.setCursor((isProjectHeading(next) && projectToolAt(e.getX()) >= 0) || (isRecentHeading(next) && atRecentAdd(e.getX()))
           ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());if(next!=hover){hover=next;list.repaint();}}});list.addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){hover=at(e.getPoint());list.repaint();}public void mouseExited(MouseEvent e){hover=-1;list.repaint();}public void mousePressed(MouseEvent e){popup(e);}public void mouseReleased(MouseEvent e){popup(e);}public void mouseClicked(MouseEvent e){if(!SwingUtilities.isLeftMouseButton(e))return;int i=at(e.getPoint());if(i<0)return;Row r=model.get(i);if(isProjectHeading(i)){int tool=projectToolAt(e.getX());if(tool>=0)runProjectTool(tool,i);else{projectsClosed=!projectsClosed;refresh(true);}return;}if(isRecentHeading(i)&&atRecentAdd(e.getX())){newChat.run();return;}if(isRecentHeading(i)){recentClosed=!recentClosed;refresh(true);return;}if(r.more && r.project==null){showAllProjects=!showAllProjects;refresh(true);return;}if(r.section!=null)return;if(r.more){if(!all.add(r.project.getId()))all.remove(r.project.getId());refresh(true);return;}if(r.chat==null){if(e.getX()>list.getWidth()-com.formdev.flatlaf.util.UIScale.scale(38)){create.accept(r.project);}else{if(!collapsed.add(r.project.getId()))collapsed.remove(r.project.getId());selectedProjectId=r.project.getId();refresh(true);}}else {selectedId=r.chat.getId();selectedProjectId=r.project.getId();if(list.getParent() instanceof JViewport)navigationScrollY=((JViewport)list.getParent()).getViewPosition().y;open.accept(r.project,r.chat);list.repaint();}}});refresh(true);
  }
+ private final JTextField search = new JTextField();
+ private Map<ProjectRecord, List<ConversationRecord>> currentSnapshot = Collections.emptyMap();
+
+ private JTextField createSearchField() {
+  search.putClientProperty("JTextField.placeholderText", "搜索对话标题");
+  search.putClientProperty("JTextField.showClearButton", true);
+  search.putClientProperty("JComponent.roundRect", true);
+  search.setMargin(new Insets(5, 10, 5, 10));
+  search.getAccessibleContext().setAccessibleName("搜索对话标题");
+  search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+   public void insertUpdate(javax.swing.event.DocumentEvent e) { filter(); }
+   public void removeUpdate(javax.swing.event.DocumentEvent e) { filter(); }
+   public void changedUpdate(javax.swing.event.DocumentEvent e) { filter(); }
+   private void filter() { applySnapshot(currentSnapshot, true); }
+  });
+  search.registerKeyboardAction(e -> search.setText(""), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), WHEN_FOCUSED);
+  return search;
+ }
+
+ private void showMatches(String query) {
+  currentSnapshot.forEach((project, chats) -> {
+   for (ConversationRecord chat : chats) {
+    if (chat.getTitle().toLowerCase(Locale.ROOT).contains(query)) {
+     Row result = new Row(project, chat, 0, false);
+     result.recent = store.isRecentProject(project);
+     model.addElement(result);
+    }
+   }
+  });
+  if (model.isEmpty()) {
+   Row empty = new Row(null, null, 0, false);
+   empty.section = "未找到匹配的对话";
+   model.addElement(empty);
+  }
+  list.ensureIndexIsVisible(0);
+ }
+
  private boolean isProjectHeading(int index) {
   return index >= 0 && index < model.size() && "项目".equals(model.get(index).section);
  }
@@ -202,17 +243,21 @@ final class AssistantSidebar extends JPanel {
  private JButton action(String title,String icon,Runnable run){JButton b=new JButton(title,new SidebarIcon(title.contains("近期文档")?3:title.contains("项目")?1:title.contains("知识")?2:0)) {
   @Override protected void paintComponent(Graphics graphics) {
    ButtonModel state = getModel();
-   if (isEnabled() && (state.isRollover() || isFocusOwner() || state.isPressed())) {
+   if (isEnabled() && (title.equals("新建对话") || state.isRollover() || isFocusOwner() || state.isPressed())) {
     Graphics2D g = (Graphics2D)graphics.create();
     try {
      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-     g.setColor(state.isPressed() && state.isArmed() ? new Color(218,229,245) : new Color(233,237,244));
+     g.setColor(state.isPressed() && state.isArmed() ? new Color(218,229,245) : state.isRollover() || isFocusOwner() ? new Color(225,233,248) : new Color(228,236,254));
      g.fillRoundRect(1,1,getWidth()-2,getHeight()-2,14,14);
     } finally { g.dispose(); }
    }
    super.paintComponent(graphics);
   }
- };b.setRolloverEnabled(true);b.setOpaque(false);b.setHorizontalAlignment(SwingConstants.LEFT);b.setIconTextGap(12);b.setMargin(new Insets(6,12,6,8));b.setFont(b.getFont().deriveFont(Font.PLAIN,b.getFont().getSize2D()+1f));b.setBorderPainted(false);b.setContentAreaFilled(false);b.setFocusPainted(false);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.addActionListener(e->run.run());return b;}
+ };if (title.equals("新建对话")) {
+  b.setForeground(new Color(32, 76, 163));
+  b.setFont(b.getFont().deriveFont(Font.BOLD));
+ }
+ b.setRolloverEnabled(true);b.setOpaque(false);b.setHorizontalAlignment(SwingConstants.LEFT);b.setIconTextGap(12);b.setMargin(new Insets(6,12,6,8));b.setFont(WorkspaceTheme.bodyFont().deriveFont(b.getFont().getStyle()));b.setBorderPainted(false);b.setContentAreaFilled(false);b.setFocusPainted(false);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.addActionListener(e->run.run());return b;}
  private int at(Point p){int i=list.locationToIndex(p);return i>=0&&list.getCellBounds(i,i).contains(p)?i:-1;}
  void selected(String id){selectedId=id==null?"":id;list.repaint();}
  private SwingWorker<Map<ProjectRecord, List<ConversationRecord>>, Void> refreshWorker;
@@ -260,7 +305,14 @@ final class AssistantSidebar extends JPanel {
   });
   if (!force && signature.equals(nextSignature.toString())) return;
   signature = nextSignature.toString();
+  currentSnapshot = snapshot;
   model.clear();
+  hover = -1;
+  String query = search.getText().trim().toLowerCase(Locale.ROOT);
+  if (!query.isEmpty()) {
+   showMatches(query);
+   return;
+  }
 
   Row heading = new Row(null, null, 0, false);
   heading.section = "最近";
@@ -328,25 +380,7 @@ final class AssistantSidebar extends JPanel {
   item(menu,r.chat==null?"复制项目路径":"复制对话内容",()->{String text=r.project.getPath();if(r.chat!=null){StringBuilder b=new StringBuilder();for(ConversationMessage m:store.loadConversation(r.project.getId(),r.chat.getId()))b.append(m.getRole()).append(": ").append(m.getContent()).append("\n\n");text=b.toString();}Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text),null);});
   item(menu,"打开工作目录",()->{try{Desktop.getDesktop().open(new File(r.project.getPath()));}catch(Exception ex){error(ex);}});menu.addSeparator();item(menu,r.chat==null?"删除项目记录…":"删除对话…",()->{if(busy.getAsBoolean())return;String detail=r.chat==null?"删除项目记录及本机对话历史，不删除工作目录中的文件。":"将此对话移至回收站。";if(JOptionPane.showConfirmDialog(this,detail,"确认删除",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;try{if(r.chat==null)store.deleteProject(r.project.getId());else store.archiveConversation(r.project.getId(),r.chat.getId());refresh(true);}catch(Exception ex){error(ex);}});menu.show(list,e.getX(),e.getY());}
  private void item(JPopupMenu m,String text,Runnable run){JMenuItem i=new JMenuItem(text);i.addActionListener(e->run.run());m.add(i);}private void error(Exception ex){JOptionPane.showMessageDialog(this,ex.getMessage(),"操作失败",JOptionPane.ERROR_MESSAGE);}
- private final Icon openChevron = sectionChevron(false), closedChevron = sectionChevron(true);
- private static Icon sectionChevron(final boolean closed) {
-  return new Icon() {
-   public int getIconWidth() { return UIScale.scale(10); }
-   public int getIconHeight() { return getIconWidth(); }
-   public void paintIcon(Component c, Graphics graphics, int x, int y) {
-    Graphics2D g = (Graphics2D)graphics.create();
-    try {
-     g.translate(x + getIconWidth()/2.0, y + getIconHeight()/2.0);
-     g.scale(getIconWidth()/10.0, getIconHeight()/10.0);
-     if (closed) g.rotate(-Math.PI/2);
-     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-     g.setColor(new Color(105, 120, 139));
-     g.setStroke(new BasicStroke(1.35f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-     g.drawPolyline(new int[]{-3,0,3},new int[]{-1,2,-1},3);
-    } finally { g.dispose(); }
-   }
-  };
- }
+ private final Icon openChevron = WorkspaceTheme.sectionChevron(false), closedChevron = WorkspaceTheme.sectionChevron(true);
  private Icon folderIcon(final boolean closed){
   final Icon folder=new SidebarIcon(closed?1:4);
   final int gap=com.formdev.flatlaf.util.UIScale.scale(13);
@@ -367,5 +401,30 @@ final class AssistantSidebar extends JPanel {
    }
   };
  }
- private final class Renderer extends JPanel implements ListCellRenderer<Row>{JLabel icon=new JLabel(),title=new JLabel(),right=new JLabel();Renderer(){super(new BorderLayout(9,0));setBorder(new EmptyBorder(4,10,4,10));add(icon,BorderLayout.WEST);add(title);add(right,BorderLayout.EAST);setOpaque(false);}public Component getListCellRendererComponent(JList<? extends Row> l,Row r,int index,boolean selected,boolean focus){boolean project=r.section==null&&r.chat==null&&!r.more;String text=r.more&&r.project==null?(showAllProjects?"收起更多项目":"显示其余 "+r.count+" 个项目"):r.section!=null?r.section:r.more?(all.contains(r.project.getId())?"收起更多对话":"显示其余 "+r.count+" 个对话"):project?r.project.getName():r.chat.getTitle();title.setText(text.replace('\n',' '));boolean heading=isProjectHeading(index)||isRecentHeading(index);title.setIcon(heading ? (isRecentHeading(index) ? recentClosed : projectsClosed) ? closedChevron : openChevron : null);title.setIconTextGap(UIScale.scale(6));title.setFont(l.getFont().deriveFont(project||heading?Font.BOLD:Font.PLAIN,Math.max(10f,l.getFont().getSize2D()+(heading?UIScale.scale(1f):r.section!=null?-2f:-1f))));title.setForeground(heading?new Color(75, 91, 114):r.section!=null?new Color(128, 136, 148):r.more?new Color(121, 131, 145):new Color(40, 46, 55));icon.setIcon(project?folderIcon(collapsed.contains(r.project.getId())):null);icon.setText("");icon.setVisible(project);setBorder(new EmptyBorder(4,r.section!=null?16:project?10:com.formdev.flatlaf.util.UIScale.scale(29),4,10));right.setText("");right.setPreferredSize(new Dimension(com.formdev.flatlaf.util.UIScale.scale(26),1));putClientProperty("projectRow",project);putClientProperty("projectHeading",isProjectHeading(index));putClientProperty("recentHeading",isRecentHeading(index));putClientProperty("unread",r.chat!=null&&MainFrame.conversationUnread(r.chat.getId()));putClientProperty("running",r.chat!=null&&MainFrame.conversationRunning(r.chat.getId()));right.setForeground(new Color(100,110,125));putClientProperty("active",r.chat!=null&&r.chat.getId().equals(selectedId));putClientProperty("hover",index==hover);setToolTipText(r.recent && r.section!=null?"可将项目对话拖回最近":text);setSize(Math.max(1,l.getWidth()),l.getFixedCellHeight());doLayout();return this;}protected void paintComponent(Graphics g){if(Boolean.TRUE.equals(getClientProperty("active"))||Boolean.TRUE.equals(getClientProperty("hover"))){Graphics2D copy=(Graphics2D)g.create();copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);copy.setColor(Boolean.TRUE.equals(getClientProperty("active"))?new Color(218, 229, 245):new Color(233, 237, 244));copy.fillRoundRect(1,1,getWidth()-2,getHeight()-2,14,14);copy.dispose();}super.paintComponent(g);}protected void paintChildren(Graphics g){doLayout();super.paintChildren(g);boolean recentHeader=Boolean.TRUE.equals(getClientProperty("recentHeading"));if((recentHeader||Boolean.TRUE.equals(getClientProperty("projectHeading")))&&Boolean.TRUE.equals(getClientProperty("hover")))paintHeaderTools(g,getWidth(),getHeight(),recentHeader);if(Boolean.TRUE.equals(getClientProperty("unread"))||Boolean.TRUE.equals(getClientProperty("running"))){g.setColor(Boolean.TRUE.equals(getClientProperty("unread"))?new Color(219,67,67):new Color(84, 117, 164));int size=com.formdev.flatlaf.util.UIScale.scale(9);g.fillOval(right.getX()+(right.getWidth()-size)/2,getHeight()/2-size/2,size,size);}if(Boolean.TRUE.equals(getClientProperty("projectRow"))&&Boolean.TRUE.equals(getClientProperty("hover"))){g.setColor(new Color(78, 95, 120));int x=right.getX()+right.getWidth()/2,y=getHeight()/2;g.drawLine(x-5,y,x+5,y);g.drawLine(x,y-5,x,y+5);}}}
+ private final java.time.format.DateTimeFormatter shortDate =
+         java.time.format.DateTimeFormatter.ofPattern("M/d");
+ private final java.time.format.DateTimeFormatter shortTime =
+         java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+
+ private String conversationTime(ConversationRecord chat) {
+  if (chat == null || chat.getUpdatedAt() <= 0 || MainFrame.conversationUnread(chat.getId())
+          || MainFrame.conversationRunning(chat.getId())) return "";
+  java.time.LocalDateTime date = java.time.LocalDateTime.ofInstant(
+          java.time.Instant.ofEpochMilli(chat.getUpdatedAt()), java.time.ZoneId.systemDefault());
+  return date.format(date.toLocalDate().equals(java.time.LocalDate.now()) ? shortTime : shortDate);
+ }
+
+ private final class Renderer extends JPanel implements ListCellRenderer<Row>{JLabel icon=new JLabel(),title=new JLabel(),right=new JLabel();Renderer(){super(new BorderLayout(UIScale.scale(5),0));setBorder(new EmptyBorder(4,10,4,10));add(icon,BorderLayout.WEST);add(title);add(right,BorderLayout.EAST);setOpaque(false);}public Component getListCellRendererComponent(JList<? extends Row> l,Row r,int index,boolean selected,boolean focus){boolean project=r.section==null&&r.chat==null&&!r.more;String text=r.more&&r.project==null?(showAllProjects?"收起更多项目":"显示其余 "+r.count+" 个项目"):r.section!=null?r.section:r.more?(all.contains(r.project.getId())?"收起更多对话":"显示其余 "+r.count+" 个对话"):project?r.project.getName():r.chat.getTitle();title.setText(text.replace('\n',' '));boolean heading=isProjectHeading(index)||isRecentHeading(index);title.setIcon(heading ? (isRecentHeading(index) ? recentClosed : projectsClosed) ? closedChevron : openChevron : null);title.setIconTextGap(UIScale.scale(6));title.setFont(WorkspaceTheme.bodyFont().deriveFont(heading ? Font.BOLD : Font.PLAIN));title.setForeground(heading?new Color(99, 111, 131):r.section!=null?new Color(128, 136, 148):r.more?new Color(121, 131, 145):new Color(40, 46, 55));icon.setIcon(project?folderIcon(collapsed.contains(r.project.getId())):null);icon.setText("");icon.setVisible(project);
+ // Align folder glyphs with recent chats, and nested chats with project names.
+ int header = UIScale.scale(8);
+ int branch = header + openChevron.getIconWidth() + title.getIconTextGap();
+ int item = branch + UIScale.scale(13);
+ int nested = branch + folderIcon(false).getIconWidth() + ((BorderLayout)getLayout()).getHgap();
+ int left = heading ? header : project ? branch
+         : r.recent || r.project == null || !search.getText().trim().isEmpty() ? item : nested;
+ setBorder(new EmptyBorder(4,left,4,UIScale.scale(6)));
+ right.setText(conversationTime(r.chat));
+ right.setHorizontalAlignment(SwingConstants.RIGHT);
+ right.setFont(WorkspaceTheme.bodyFont().deriveFont(WorkspaceTheme.bodyFont().getSize2D() * 0.9f));
+ right.setPreferredSize(new Dimension(UIScale.scale(r.chat == null ? 26 : 39),1));putClientProperty("projectRow",project);putClientProperty("projectHeading",isProjectHeading(index));putClientProperty("recentHeading",isRecentHeading(index));putClientProperty("unread",r.chat!=null&&MainFrame.conversationUnread(r.chat.getId()));putClientProperty("running",r.chat!=null&&MainFrame.conversationRunning(r.chat.getId()));right.setForeground(new Color(117,128,148));putClientProperty("active",r.chat!=null&&r.chat.getId().equals(selectedId));putClientProperty("hover",index==hover);setToolTipText(r.recent && r.section!=null?"可将项目对话拖回最近":text);setSize(Math.max(1,l.getWidth()),l.getFixedCellHeight());doLayout();return this;}protected void paintComponent(Graphics g){if(Boolean.TRUE.equals(getClientProperty("active"))||Boolean.TRUE.equals(getClientProperty("hover"))){Graphics2D copy=(Graphics2D)g.create();copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);copy.setColor(Boolean.TRUE.equals(getClientProperty("active"))?new Color(218, 231, 255):new Color(233, 237, 244));copy.fillRoundRect(1,1,getWidth()-2,getHeight()-2,14,14);copy.dispose();}super.paintComponent(g);}protected void paintChildren(Graphics g){doLayout();super.paintChildren(g);boolean recentHeader=Boolean.TRUE.equals(getClientProperty("recentHeading"));if((recentHeader||Boolean.TRUE.equals(getClientProperty("projectHeading")))&&Boolean.TRUE.equals(getClientProperty("hover")))paintHeaderTools(g,getWidth(),getHeight(),recentHeader);if(Boolean.TRUE.equals(getClientProperty("unread"))||Boolean.TRUE.equals(getClientProperty("running"))){g.setColor(Boolean.TRUE.equals(getClientProperty("unread"))?new Color(219,67,67):new Color(84, 117, 164));int size=com.formdev.flatlaf.util.UIScale.scale(9);g.fillOval(right.getX()+(right.getWidth()-size)/2,getHeight()/2-size/2,size,size);}if(Boolean.TRUE.equals(getClientProperty("projectRow"))&&Boolean.TRUE.equals(getClientProperty("hover"))){g.setColor(new Color(78, 95, 120));int x=right.getX()+right.getWidth()/2,y=getHeight()/2;g.drawLine(x-5,y,x+5,y);g.drawLine(x,y-5,x,y+5);}}}
 }

@@ -218,7 +218,7 @@ public class OpenAiCompatibleClientTest {
         int port = server.getAddress().getPort();
         AppConfig config = new AppConfig("http://127.0.0.1:" + port + "/v1", "", "Qwen3-32B",
                 30, 0.2d, 4096, true, 200000L, 800000L,
-                false, "", "", "", "", "", "", 200, 30, 6, 10000);
+                false, "", "", "", "", "", "", 200, 30, 6, 10000).withContextBudget(12288,12288,false);
         new OpenAiCompatibleClient(config).generateChanges("只改一个小功能", Arrays.asList(
                 new SelectedFile(new File("One.java"), "One.java", large.toString()),
                 new SelectedFile(new File("Two.java"), "Two.java", large.toString()),

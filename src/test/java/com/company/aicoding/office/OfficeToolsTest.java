@@ -13,9 +13,9 @@ public class OfficeToolsTest {
     @Test public void wordIncrementalAndFailedBatchPreservesOriginal()throws Exception{
         File root=temp.newFolder(),f=new File(root,"报告.docx");
         tools.write(root,f,"{\"create\":true,\"operations\":[{\"op\":\"paragraph\",\"heading\":1,\"text\":\"第二章\"},{\"op\":\"paragraph\",\"text\":\"原内容\"}]}");
-        tools.write(root,f,"{\"operations\":[{\"op\":\"replaceParagraph\",\"index\":1,\"text\":\"更新内容\"}]}");
+        tools.write(root,f,"{\"inPlace\":true,\"operations\":[{\"op\":\"replaceParagraph\",\"index\":1,\"text\":\"更新内容\"}]}");
         assertTrue(tools.read(f,0,5).contains("更新内容"));byte[] before=Files.readAllBytes(f.toPath());
-        try{tools.write(root,f,"{\"operations\":[{\"op\":\"replaceParagraph\",\"index\":1,\"text\":\"不能写入\"},{\"op\":\"bad\"}]}");fail();}catch(IOException expected){}
+        try{tools.write(root,f,"{\"inPlace\":true,\"operations\":[{\"op\":\"replaceParagraph\",\"index\":1,\"text\":\"不能写入\"},{\"op\":\"bad\"}]}");fail();}catch(IOException expected){}
         assertArrayEquals(before,Files.readAllBytes(f.toPath()));assertEquals(1,new File(root,".codewise-office-backups").list().length);
     }
     @Test public void workbookFormulaAndRange()throws Exception{
@@ -27,7 +27,7 @@ public class OfficeToolsTest {
     @Test public void slidesIncrementAndRenderWithJava()throws Exception{
         File root=temp.newFolder(),f=new File(root,"汇报.pptx");
         tools.write(root,f,"{\"create\":true,\"operations\":[{\"op\":\"slide\",\"title\":\"设备报告\",\"text\":\"测试内容\"}]}");
-        tools.write(root,f,"{\"operations\":[{\"op\":\"slide\",\"title\":\"第二页\",\"text\":\"补充内容\"}]}");
+        tools.write(root,f,"{\"inPlace\":true,\"operations\":[{\"op\":\"slide\",\"title\":\"第二页\",\"text\":\"补充内容\"}]}");
         assertTrue(tools.read(f,1,1).contains("第二页"));assertFalse(tools.read(f,1,1).contains("测试内容"));
         try(org.apache.poi.xslf.usermodel.XMLSlideShow deck=OfficeTools.loadDeck(f)){assertEquals(2,deck.getSlides().size());java.awt.image.BufferedImage image=new java.awt.image.BufferedImage(960,540,1);java.awt.Graphics2D g=image.createGraphics();try{deck.getSlides().get(0).draw(g);}finally{g.dispose();}}
     }
@@ -39,7 +39,7 @@ public class OfficeToolsTest {
     @Test public void headingLookupAndCellModification()throws Exception{
         File root=temp.newFolder(),f=new File(root,"章节.docx");tools.write(root,f,"{\"create\":true,\"operations\":[{\"op\":\"paragraph\",\"heading\":1,\"text\":\"第二章 计划\"},{\"op\":\"table\",\"rows\":[[\"负责人\",\"时间\"],[\"待定\",\"待定\"]]}]}");
         com.company.aicoding.agent.AgentAction action=new com.company.aicoding.agent.AgentAction();action.setAction("officeRead");action.setPaths(java.util.Collections.singletonList(f.getName()));action.setQuery("outline");assertTrue(tools.execute(root,action).contains("paragraph 0"));action.setQuery("find:计划");assertTrue(tools.execute(root,action).contains("第二章"));
-        tools.write(root,f,"{\"operations\":[{\"op\":\"tableCell\",\"table\":0,\"row\":1,\"column\":0,\"text\":\"张三\"}]}");assertTrue(tools.read(f,0,2).contains("张三"));
+        tools.write(root,f,"{\"inPlace\":true,\"operations\":[{\"op\":\"tableCell\",\"table\":0,\"row\":1,\"column\":0,\"text\":\"张三\"}]}");assertTrue(tools.read(f,0,2).contains("张三"));
     }
     @Test public void generatedTemplatesAreRealEditableFiles()throws Exception{
         File root=temp.newFolder();OfficeTemplates.export(root);assertEquals(7,root.listFiles(File::isFile).length);

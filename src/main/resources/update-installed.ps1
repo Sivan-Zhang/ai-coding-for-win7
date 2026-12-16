@@ -10,7 +10,13 @@ $oldVersion=$null;$installedVersion=$null;$changed=$false;$updateLock=$null
 function Log($text){[IO.File]::AppendAllText([string]$spec['log'],([DateTime]::Now.ToString('s')+' '+$text+[Environment]::NewLine),$utf8)}
 function Hash($path){$sha=[Security.Cryptography.SHA256]::Create();$stream=[IO.File]::OpenRead($path);try{return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-','').ToLower()}finally{$stream.Close();$sha.Clear()}}
 try{
- if([IO.Path]::GetFileName($target) -ne 'DongAn-CodeWise.exe' -or !(Test-Path -LiteralPath $pointer)){throw 'Not an installed CodeWise directory'}
+ $name=[IO.Path]::GetFileName($target)
+ $currentName='Dongyao-Lingxi.exe'
+ $legacyName='DongAn-CodeWise.exe'
+ if($name -ne $currentName -and $name -ne $legacyName){throw ('Unsupported launcher: '+$name)}
+ if(!(Test-Path -LiteralPath $target -PathType Leaf)){throw ('Missing launcher: '+$target)}
+ if(!(Test-Path -LiteralPath $pointer -PathType Leaf)){throw ('Missing active-version.txt in '+$root)}
+ Log ('Updating '+$name+' to build '+$spec['build'])
  try{
   $updateLock=[IO.File]::Open((Join-Path $root 'update-install.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
  }catch{
@@ -41,18 +47,32 @@ try{
  $installedVersion=[IO.File]::ReadAllText($pointer).Trim()
  if($installCode -eq 1 -and $installedVersion -eq $oldVersion){Log 'CANCELLED: installer closed by user';exit 0}
  if($installCode -ne 0){throw ('Installer failed; exit code '+$installCode)}
+ if($installedVersion -notmatch '^\d+\.\d+\.\d+\.\d+$'){throw 'Invalid installed version'}
  $installedParts=$installedVersion.Split('.')
  if($installedParts.Length -ne 4 -or [long]$installedParts[3] -ne [long]$spec['build']){throw 'Installer did not activate the requested build'}
  $start=New-Object Diagnostics.ProcessStartInfo
- $start.FileName=$target;$start.WorkingDirectory=$root;$start.UseShellExecute=$false;$start.CreateNoWindow=$true
+ $nextLauncher=Join-Path $root $currentName
+ if(!(Test-Path -LiteralPath $nextLauncher -PathType Leaf)){throw 'Installed Lingxi launcher missing'}
+ if(!(Test-Path -LiteralPath (Join-Path $root ('versions/'+$installedVersion+'/ai-coding-client.jar')) -PathType Leaf)){throw 'Installed client JAR missing'}
+ $start.FileName=$nextLauncher;$start.WorkingDirectory=$root;$start.UseShellExecute=$false;$start.CreateNoWindow=$true
  $start.EnvironmentVariables['CODEWISE_UPDATE_READY']=[string]$spec['ready']
  [void][Diagnostics.Process]::Start($start)
  for($i=0;$i -lt 240;$i++){if(Test-Path -LiteralPath ([string]$spec['ready'])){if(([IO.File]::ReadAllText([string]$spec['ready'])).Trim() -eq [string]$spec['build']){Log 'SUCCESS: installed application ready';if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup('灵犀更新成功，已启动新版。',8,'灵犀更新',64)}catch{}};exit 0}};Start-Sleep -Seconds 1}
  throw 'Startup not confirmed; previous version restored for next launch'
 }catch{
- Log ('FAILED: '+$_.Exception.Message)
+ $failure=$_.Exception.Message
+ Log ('FAILED: '+$failure)
  if($changed -and $oldVersion -and (!(Test-Path -LiteralPath $pointer) -or ($installedVersion -and [IO.File]::ReadAllText($pointer).Trim() -eq $installedVersion))){[IO.File]::WriteAllText($pointer,$oldVersion,$utf8);if(Test-Path -LiteralPath ($target+'.previous')){Copy-Item -LiteralPath ($target+'.previous') -Destination $target -Force}}
- if(!$NoPopup){try{$w=New-Object -ComObject WScript.Shell;[void]$w.Popup(('灵犀更新未完成。详细日志：'+[string]$spec['log']),0,'灵犀更新',48)}catch{}}
+ if(!$NoPopup){
+  try{
+   $w=New-Object -ComObject WScript.Shell
+   $message="灵犀自动更新未完成。"+[Environment]::NewLine+$failure+[Environment]::NewLine+"详细日志："+[string]$spec['log']
+   if((Test-Path -LiteralPath $source -PathType Leaf) -and (Hash $source) -eq [string]$spec['sha256']){
+    $answer=$w.Popup(($message+[Environment]::NewLine+"是否打开已校验的安装包所在目录？请先退出灵犀，再双击安装包。"+[Environment]::NewLine+$source),0,'灵犀更新',52)
+    if($answer -eq 6){[void][Diagnostics.Process]::Start((Join-Path $env:WINDIR 'explorer.exe'),('/select,"'+$source+'"'))}
+   }else{[void]$w.Popup($message,0,'灵犀更新',48)}
+  }catch{Log ('Notification failed: '+$_.Exception.Message)}
+ }
  exit 1
 }finally{
  if($updateLock){$updateLock.Close()}

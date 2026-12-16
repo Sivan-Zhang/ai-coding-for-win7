@@ -15,6 +15,7 @@ public final class AccountPage extends JPanel {
     private Point attractionCenter = new Point();
     private boolean attractionHeld;
     private double attractionStrength;
+    private double attractionVelocity;
 
     private final javax.swing.Timer trailTimer = new javax.swing.Timer(40, e -> {
         for (java.util.Iterator<float[]> it = trails.iterator(); it.hasNext();) {
@@ -23,7 +24,12 @@ public final class AccountPage extends JPanel {
             particle[2] -= .045f;
             if (particle[2] <= 0) it.remove();
         }
-        attractionStrength += ((attractionHeld ? 1 : 0) - attractionStrength) * .23;
+        // A short press still produces a visible pulse. Damping eases the glyphs home.
+        attractionVelocity = .65 * attractionVelocity + .105 * ((attractionHeld ? 1 : 0) - attractionStrength);
+        attractionStrength += attractionVelocity;
+        if (!attractionHeld && Math.abs(attractionStrength) + Math.abs(attractionVelocity) < .001) {
+            attractionStrength = attractionVelocity = 0;
+        }
         repaint();
         if (!isShowing()) ((javax.swing.Timer)e.getSource()).stop();
     });
@@ -133,7 +139,10 @@ public final class AccountPage extends JPanel {
         accountOptions.add(changePassword, BorderLayout.EAST);
         addRow(form, accountOptions);
         password.addActionListener(e -> authenticate());
-        login.putClientProperty("JButton.buttonType", null);
+        login.putClientProperty("FlatLaf.style",
+                "hoverBackground: #2964BA; pressedBackground: #193F80; focusedBackground: #23539D;"
+                + "hoverBorderColor: #2964BA; pressedBorderColor: #193F80");
+        login.setRolloverEnabled(true);
         login.setBackground(new Color(35, 83, 157));
         login.setForeground(Color.WHITE);
         login.setFont(login.getFont().deriveFont(Font.BOLD, UIScale.scale(14f)));
@@ -180,6 +189,9 @@ public final class AccountPage extends JPanel {
                 keyboard.addKeyEventDispatcher(guestShortcut);
             } else {
                 trailTimer.stop();
+                attractionHeld = false;
+                attractionStrength = attractionVelocity = 0;
+                trails.clear();
                 guestKeyTaps = 0;
                 keyboard.removeKeyEventDispatcher(guestShortcut);
             }
@@ -190,6 +202,7 @@ public final class AccountPage extends JPanel {
                 trails.clear();
                 attractionCenter = e.getPoint();
                 attractionHeld = true;
+                attractionVelocity = .22;
             }
 
             @Override public void mouseDragged(java.awt.event.MouseEvent e) {
@@ -348,11 +361,11 @@ public final class AccountPage extends JPanel {
             g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, UIScale.scale(12)));
             int spacing = UIScale.scale(31);
             int responseRadius = UIScale.scale(62);
-            int holdRadius = UIScale.scale(145);
+            int holdRadius = UIScale.scale(165);
             String glyphs = "0011010123456789ABCDEF{}[]<>/+=_*:;";
             for (int y = spacing; y < getHeight(); y += spacing) {
                 for (int x = spacing; x < getWidth(); x += spacing) {
-                    int cell = 31 * (y / spacing) + 17 * (x / spacing);
+                    int cell = 37 * (y / spacing) + 17 * (x / spacing);
                     int rowOffset = (y / spacing % 4) * spacing / 4;
                     int glyphX = x + rowOffset + UIScale.scale(cell % 7 - 3);
                     int glyphY = y + UIScale.scale(cell % 5 - 2);
@@ -367,16 +380,17 @@ public final class AccountPage extends JPanel {
                             pullY = (particle[1] - glyphY) * influence * .55;
                         }
                     }
-                    if (attractionStrength > .002) {
-                        double distance = attractionCenter.distance(glyphX, glyphY);
-                        double falloff = Math.max(0, 1 - distance / holdRadius);
-                        double pull = attractionStrength * falloff;
-                        pullX += (attractionCenter.x - glyphX) * pull * 1.7;
-                        pullY += (attractionCenter.y - glyphY) * pull * 1.7;
-                        response = Math.max(response, pull);
+                    if (Math.abs(attractionStrength) > .002) {
+                        double dx = attractionCenter.x - glyphX, dy = attractionCenter.y - glyphY;
+                        double u = Math.max(0, 1 - Math.hypot(dx, dy) / holdRadius);
+                        double weight = attractionStrength * u * u * (3 - 2 * u);
+                        double twist = .13 * weight;
+                        pullX += dx * weight * .78 - dy * twist;
+                        pullY += dy * weight * .78 + dx * twist;
+                        response = Math.max(response, Math.min(1, weight * 1.6));
                     }
                     double pulse = .5 + .5 * Math.sin(seconds * .9 + cell * .37);
-                    int alpha = (int)(12 + 20 * pulse + 148 * response);
+                    int alpha = (int)(16 + 21 * pulse + 146 * response);
                     int glyphIndex = (cell + (int)(seconds / 2 + cell * .13)) % glyphs.length();
                     if (response > .35) glyphIndex = (glyphIndex + 5) % glyphs.length();
                     g.setColor(new Color(47, 97, 169, alpha));

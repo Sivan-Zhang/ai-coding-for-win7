@@ -24,7 +24,9 @@ public class CheckBoxTreeRenderer extends JCheckBox implements TreeCellRenderer 
 
         if (userObject instanceof FileNode) {
             FileNode fileNode = (FileNode) userObject;
-            setText(fileNode.toString());
+            boolean recentRoot = value == tree.getModel().getRoot()
+                    && Boolean.TRUE.equals(tree.getClientProperty("recentRoot"));
+            setText(recentRoot ? (fileNode.getChildren().isEmpty() ? "未选择项目" : "最近") : fileNode.toString());
             setSelected(fileNode.isSelected());
             setEnabled(!fileNode.isDirectory() || fileNode.getChildren().size() > 0);
         } else {
@@ -37,7 +39,7 @@ public class CheckBoxTreeRenderer extends JCheckBox implements TreeCellRenderer 
             setBackground(UIManager.getColor("Tree.selectionBackground"));
             setForeground(UIManager.getColor("Tree.selectionForeground"));
         } else {
-            setBackground(UIManager.getColor("Tree.textBackground"));
+            setBackground(tree.getBackground());
             setForeground(UIManager.getColor("Tree.textForeground"));
         }
         return this;

@@ -43,7 +43,7 @@ public class AiCodingClientApp {
         });
     }
 
-    private static void configureHighDpiScale(int configuredPercent) {
+    public static void configureHighDpiScale(int configuredPercent) {
         if (System.getProperty("flatlaf.uiScale") != null || GraphicsEnvironment.isHeadless()) return;
         if (configuredPercent > 0) {
             System.setProperty("flatlaf.uiScale", String.valueOf(configuredPercent / 100.0));

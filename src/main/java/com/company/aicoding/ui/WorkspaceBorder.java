@@ -13,7 +13,7 @@ final class WorkspaceBorder extends AbstractBorder {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             for (int layer = depth; layer >= 1; layer--) {
                 int spread = UIScale.scale(layer);
-                g.setColor(new Color(32, 55, 84, 4 + (depth - layer) * 3));
+                g.setColor(new Color(32, 55, 84, depth <= 2 ? 4 + (depth - layer) * 3 : 1 + (depth - layer)));
                 g.fillRoundRect(bounds.x - spread, bounds.y + spread - 1,
                         bounds.width + spread * 2, bounds.height, radius + spread, radius + spread);
             }

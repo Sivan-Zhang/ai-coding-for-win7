@@ -340,7 +340,7 @@ public class AppConfig {
     }
 
     private static int normalizeUiScalePercent(int value) {
-        return value == 100 || value == 125 || value == 150 || value == 175 ? value : 0;
+        return value == 100 || value == 125 || value == 150 || value == 175 || value == 200 ? value : 0;
     }
 
     void writeDatabaseProperties(Properties properties) throws java.io.IOException {

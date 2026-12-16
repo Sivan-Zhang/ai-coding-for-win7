@@ -16,7 +16,10 @@ public class LocalReferenceContextTest {
     assertTrue(LocalReferenceContext.apply(request).contains("命中"));String decorated=messages.get(1).toString();assertTrue(decorated.contains("部门领导审批"));assertTrue(messages.get(0).toString().contains("回答请简明"));
     LocalReferenceContext.apply(request);assertEquals(decorated,messages.get(1).toString());if(visual)assertTrue(decorated.contains("data:image/png;base64,test"));
    }
-   Files.delete(kb.resolve("enabled"));assertEquals("",com.company.aicoding.ui.LocalKnowledge.retrieve("员工请假"));
+   Files.delete(kb.resolve("enabled"));
+   assertTrue(com.company.aicoding.ui.LocalKnowledge.retrieve("员工请假").contains("部门领导审批"));
+   Files.createFile(kb.resolve("off"));
+   assertEquals("",com.company.aicoding.ui.LocalKnowledge.retrieve("员工请假"));
   }finally{System.setProperty("user.home",old);}
  }
  @Test public void queryDoesNotSearchHistoryOrToolInstructions(){for(String marker:new String[]{"用户目标：","用户当前目标：","用户问题："})assertEquals("员工请假",LocalReferenceContext.query("历史对话摘要：\n报销很多\n\n"+marker+"\n员工请假\n\n请根据目标工具"));}

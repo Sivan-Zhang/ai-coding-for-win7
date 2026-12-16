@@ -48,7 +48,7 @@ public class SettingsDialog extends JDialog {
     private final JTextField modelWindowField = new JTextField(12);
     private final JCheckBox autoModelWindowBox = new JCheckBox("优先读取接口公布的模型窗口");
     private final JComboBox<String> uiScaleBox = new JComboBox<String>(
-            new String[]{"自动（推荐）", "100%", "125%", "150%", "175%"});
+            new String[]{"自动（推荐）", "100%", "125%", "150%", "175%", "200%"});
     private final JTextField codingConventionDocumentField = new JTextField(34);
     private final JTextField digitalDonganTemplateSvnUrlField = new JTextField(34);
     private final JTextField svnClientExecutableField = new JTextField(34);

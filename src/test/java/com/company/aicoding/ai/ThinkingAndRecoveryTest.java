@@ -100,13 +100,13 @@ public class ThinkingAndRecoveryTest {
     }
     @Test public void configurationPersistsThinkingAndTemplateUpdateKeepsIt() throws Exception {
         AppConfig defaults = AppConfig.load(new File(temp.getRoot(), "missing.properties"));
-        assertTrue(defaults.isThinkingEnabled());
+        assertFalse(defaults.isThinkingEnabled());
         assertEquals("qwen", defaults.getThinkingParameterFormat());
-        AppConfig changed = defaults.withThinking(false, "custom", "{\"enabled\":${enabled}}")
+        AppConfig changed = defaults.withThinking(true, "custom", "{\"enabled\":${enabled}}")
                 .withDigitalDonganTemplateSvnUrl("http://svn/new");
         File file = temp.newFile("saved.properties"); changed.save(file);
         AppConfig restored = AppConfig.load(file);
-        assertFalse(restored.isThinkingEnabled());
+        assertTrue(restored.isThinkingEnabled());
         assertEquals("custom", restored.getThinkingParameterFormat());
         assertEquals("{\"enabled\":${enabled}}", restored.getThinkingCustomTemplate());
     }

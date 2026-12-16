@@ -1,6 +1,24 @@
-param([string]$Version='1.10.5',[string]$PayloadDirectory='portable-payload',[switch]$UpdateOnly,[string]$OutputDirectory='release')
+﻿param([string]$Version='',[string]$PayloadDirectory='portable-payload',[switch]$UpdateOnly,[string]$OutputDirectory='release')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$meta=Get-Content -Raw -LiteralPath (Join-Path $root 'src/main/resources/release.properties') | ConvertFrom-StringData
+if(!$Version){$Version=$meta.version}
+if($Version -ne $meta.version){throw 'Installer version does not match release.properties'}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$jar=[IO.Compression.ZipFile]::OpenRead((Join-Path $root "$PayloadDirectory/ai-coding-client.jar"))
+try{
+ foreach($resource in 'release.properties','update-installed.ps1'){
+  $entry=$jar.GetEntry($resource)
+  if(!$entry){throw "Missing $resource in installer JAR"}
+  $reader=New-Object IO.StreamReader($entry.Open())
+  try{$actual=$reader.ReadToEnd()}finally{$reader.Dispose()}
+  $expected=[IO.File]::ReadAllText((Join-Path $root "src/main/resources/$resource"))
+  if($actual -cne $expected){throw "Stale $resource in installer JAR"}
+ }
+ $installer=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'installer.nsi'))
+ if($installer -notmatch 'File /oname=([^\s]+\.exe) "\$\{LAUNCHER\}"'){throw 'Missing launcher in installer'}
+ if(!$actual.Contains(('$currentName='+[char]39+$Matches[1]+[char]39))){throw 'Mismatch between installed launcher and updater'}
+}finally{$jar.Dispose()}
 $zig=Join-Path $root 'tmp\zig-windows-x86_64-0.13.0\zig.exe'
 $nsis=Join-Path $root 'tmp\installer-tools\nsis\nsis-3.11\makensis.exe'
 $launcher=Join-Path $root 'tmp\installed-launcher.exe'

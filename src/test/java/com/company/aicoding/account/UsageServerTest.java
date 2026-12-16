@@ -119,7 +119,7 @@ public class UsageServerTest {
     }
     @Test public void servesSelfContainedAdminPageWithoutPersistingLoginTokens()throws Exception{
         try(Response r=http.newCall(new Request.Builder().url(url+"/").build()).execute()){
-            assertEquals(200,r.code());String html=r.body().string();assertTrue(html.contains("创建普通账号"));
+            assertEquals(200,r.code());String html=r.body().string();assertTrue(html.contains("用户管理") && html.contains("添加 / 导入"));
             assertFalse(html.contains("localStorage"));assertFalse(html.contains("https://cdn"));
             assertEquals("DENY",r.header("X-Frame-Options"));
         }

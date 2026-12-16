@@ -14,7 +14,7 @@ import static org.junit.Assert.*;
 public class MessageAttachmentRequestTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
     private OpenAiCompatibleClient client() {
-        return new OpenAiCompatibleClient(new AppConfig("http://127.0.0.1:9/v1", "", "test", 5, .2, 4096, true, 200000, 800000));
+        return new OpenAiCompatibleClient(new AppConfig("http://127.0.0.1:9/v1", "", "test", 5, .2, 4096, true, 200000, 800000).withContextBudget(8192,8192,false));
     }
     private String decorate(OpenAiCompatibleClient client, String request) throws Exception {
         Method method = OpenAiCompatibleClient.class.getDeclaredMethod("withMessageAttachments", String.class);

@@ -153,14 +153,14 @@ public class MainFrame extends JFrame {
     private final List<JButton> accountButtons = new ArrayList<JButton>();
     private AccountPage accountPage;
     private String loginReturnCard = "projects";
-    private static final Color APP_BACKGROUND = new Color(246, 247, 249);
+    private static final Color APP_BACKGROUND = WorkspaceTheme.SIDEBAR;
     private static final Color PANEL_BACKGROUND = new Color(255, 255, 255);
     private static final Color PANEL_SUBTLE_BACKGROUND = new Color(245, 246, 248);
     private static final Color BORDER_COLOR = new Color(224, 228, 234);
     private static final Color TEXT_COLOR = new Color(35, 40, 48);
     private static final Color MUTED_TEXT_COLOR = new Color(111, 120, 133);
     private static final Color HEADER_BACKGROUND = new Color(255, 255, 255);
-    private static final Color PRIMARY_COLOR = new Color(66, 91, 126);
+    private static final Color PRIMARY_COLOR = new Color(39, 91, 207);
     private static final Color SELECTED_BACKGROUND = new Color(231, 237, 246);
     private static final String LIVE_OUTPUT_EVENT = "\u0001LIVE:";
     private static final String THINKING_OUTPUT_EVENT = "\u0001THINK:";
@@ -474,7 +474,7 @@ public class MainFrame extends JFrame {
         if(assistantSidebar!=null)assistantSidebar.refresh(true);
         updateDraftProjectButton();
         showProjectSidebar(!"office".equals(workspaceMode));
-        if(conversationListButton!=null)conversationListButton.setVisible(true);
+        if(conversationListButton!=null)conversationListButton.setVisible(conversationListButton.isEnabled());
         if(projectHomeButton!=null)projectHomeButton.setEnabled(!"office".equals(workspaceMode));
         if(newCodingTaskButton!=null)newCodingTaskButton.setVisible(false);
         refreshModeButtons(cardPanel);
@@ -513,16 +513,45 @@ public class MainFrame extends JFrame {
         }.execute();
     }
 
+    private JButton modeMenu(JButton... modes) {
+        JButton trigger = new JButton("切换模式");
+        styleHeaderButton(trigger);
+        trigger.setIcon(new com.formdev.flatlaf.icons.FlatTreeExpandedIcon());
+        trigger.setHorizontalTextPosition(javax.swing.SwingConstants.LEFT);
+        trigger.addActionListener(event -> {
+            JPopupMenu menu = new JPopupMenu();
+            String active = activeModeName();
+            for (JButton mode : modes) {
+                JRadioButtonMenuItem item = new JRadioButtonMenuItem(mode.getText(), active.equals(mode.getText()));
+                item.setEnabled(mode.isEnabled());
+                item.addActionListener(click -> mode.doClick());
+                menu.add(item);
+            }
+            menu.show(trigger, 0, trigger.getHeight());
+        });
+        trigger.putClientProperty("modeMenu", Boolean.TRUE);
+        trigger.setText(activeModeName());
+        return trigger;
+    }
+
+    private String activeModeName() {
+        return "database".equals(activeCard) ? "数据库模式" : "office".equals(workspaceMode) ? "办公模式" : "智码模式";
+    }
+
     private void refreshModeButtons(Container container) {
-        String selected = "database".equals(this.activeCard) ? "数据库模式" : ("office".equals(this.workspaceMode) ? "办公模式" : "智码模式");
+        String selected = activeModeName();
         for (Component component : container.getComponents()) {
             if (component instanceof JButton) {
                 JButton button = (JButton)component;
+                if (Boolean.TRUE.equals(button.getClientProperty("modeMenu"))) {
+                    button.setText(selected);
+                    continue;
+                }
                 if (!Boolean.TRUE.equals(button.getClientProperty("welcomeModeButton"))
                         && Arrays.asList("智码模式", "办公模式", "数据库模式").contains(button.getText())) {
                     this.styleHeaderButton(button);
                     button.setFont(button.getFont().deriveFont(selected.equals(button.getText()) ? 1 : 0));
-                    button.setBackground(selected.equals(button.getText()) ? new Color(222, 231, 244) : PANEL_BACKGROUND);
+                    button.setBackground(selected.equals(button.getText()) ? new Color(232, 239, 255) : PANEL_BACKGROUND);
                 }
             }
             if (!(component instanceof Container)) continue;
@@ -678,8 +707,23 @@ public class MainFrame extends JFrame {
         buttonPanel.add(this.newCodingTaskButton);
         buttonPanel.add(projectHomeButton);
         buttonPanel.add(settingsButton);
-        buttonPanel.add(backupManagerButton);
-        buttonPanel.add(this.restoreButton);
+        JButton backups = new JButton("备份");
+        styleHeaderButton(backups);
+        backups.addActionListener(event -> {
+            JPopupMenu menu = new JPopupMenu();
+            for (JButton source : new JButton[]{backupManagerButton, restoreButton}) {
+                JMenuItem item = new JMenuItem(source.getText());
+                item.setEnabled(source.isEnabled());
+                item.addActionListener(click -> source.doClick());
+                menu.add(item);
+            }
+            menu.show(backups, 0, backups.getHeight());
+        });
+        buttonPanel.add(backups);
+        for (JButton contextual : new JButton[]{projectHomeButton, conversationListButton}) {
+            contextual.setVisible(contextual.isEnabled());
+            contextual.addPropertyChangeListener("enabled", event -> contextual.setVisible(contextual.isEnabled()));
+        }
         JButton databaseButton = new JButton("数据库模式");
         JButton codeModeButton = new JButton("智码模式");
         this.stylePrimaryButton(codeModeButton);
@@ -696,28 +740,12 @@ public class MainFrame extends JFrame {
         if (codeModeButton.getActionListeners().length == 0) {
             codeModeButton.addActionListener(e -> this.switchAssistantMode("coding"));
         }
-        modeAnchorPanel.add(this.officeModeButton());
-        modeAnchorPanel.add(codeModeButton);
-        modeAnchorPanel.add(databaseButton);
+        modeAnchorPanel.add(modeMenu(officeModeButton(), codeModeButton, databaseButton));
         modeAnchorPanel.add(this.createAccountButton());
         this.projectLabel = new JLabel("未选择项目");
         this.projectLabel.setForeground(MUTED_TEXT_COLOR);
         this.projectLabel.setHorizontalAlignment(4);
-        JLabel brandLabel = new JLabel("东曜·灵犀");
-        brandLabel.setFont(brandLabel.getFont().deriveFont(1, this.uiFontSize(16)));
-        brandLabel.setForeground(TEXT_COLOR);
-        JPanel brandPanel = new JPanel(new BorderLayout(0, 1));
-        brandPanel.setOpaque(false);
-        JLabel brandSubtitle = new JLabel("LINGXI");
-        brandSubtitle.setFont(brandSubtitle.getFont().deriveFont(0, this.uiFontSize(10)));
-        brandSubtitle.setForeground(new Color(148, 163, 184));
-        brandPanel.add((Component)brandLabel, "North");
-        brandPanel.add((Component)brandSubtitle, "South");
-        JPanel brandGroup = new JPanel(new BorderLayout(UIScale.scale(8), 0));
-        brandGroup.setOpaque(false);
-        brandGroup.add(new JLabel(brandIcon("dongyao-symbol.png", 34, 28)), BorderLayout.WEST);
-        brandGroup.add(brandPanel, BorderLayout.CENTER);
-        topPanel.add(brandGroup, BorderLayout.WEST);
+        topPanel.add(workspaceBrand(), BorderLayout.WEST);
         topPanel.add((Component)buttonPanel, "Center");
         topPanel.add((Component)modeAnchorPanel, "East");
         this.fileTree = new JTree(new DefaultMutableTreeNode("未选择项目"));
@@ -765,7 +793,7 @@ public class MainFrame extends JFrame {
             }
         });
         JSplitPane mainSplitPane = new JSplitPane(1, this.buildAssistantSidebar(), this.buildRightPanel());
-        mainSplitPane.setDividerLocation(UIScale.scale(320));
+        mainSplitPane.setDividerLocation(UIScale.scale(276));
         this.styleSplitPane(mainSplitPane);
         this.statusLabel = new JLabel("就绪");
         this.statusLabel.setForeground(MUTED_TEXT_COLOR);
@@ -949,7 +977,7 @@ public class MainFrame extends JFrame {
         projectListModel = new DefaultListModel<ProjectRecord>();
         projectList = new JList<ProjectRecord>(projectListModel);
         projectList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        projectList.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, UIScale.scale(15)));
+        projectList.setFont(WorkspaceTheme.bodyFont());
         projectList.setCellRenderer(new ProjectListCellRenderer());
         projectList.setFixedCellHeight(UIScale.scale(78));
         projectList.setBackground(APP_BACKGROUND);
@@ -1232,12 +1260,43 @@ public class MainFrame extends JFrame {
     }
     private void refreshAssistantSidebar(){if(assistantSidebar!=null)assistantSidebar.selected(currentConversation==null?null:currentConversation.getId());}
 
+    private JPanel workspaceBrand() {
+        JLabel brandLabel = new JLabel("东曜·灵犀");
+        brandLabel.setFont(brandLabel.getFont().deriveFont(1, this.uiFontSize(16)));
+        brandLabel.setForeground(TEXT_COLOR);
+        JPanel brandPanel = new JPanel(new BorderLayout(0, 1));
+        brandPanel.setOpaque(false);
+        JLabel brandSubtitle = new JLabel("LINGXI");
+        brandSubtitle.setFont(brandSubtitle.getFont().deriveFont(0, this.uiFontSize(10)));
+        brandSubtitle.setForeground(new Color(148, 163, 184));
+        brandPanel.add((Component)brandLabel, "North");
+        brandPanel.add((Component)brandSubtitle, "South");
+        JPanel brandGroup = new JPanel(new BorderLayout(UIScale.scale(8), 0));
+        brandGroup.setOpaque(false);
+        brandGroup.add(new JLabel(brandIcon("dongyao-symbol.png", 34, 28)), BorderLayout.WEST);
+        brandGroup.add(brandPanel, BorderLayout.CENTER);
+        return brandGroup;
+    }
+
+    private JPanel navigationPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBackground(WorkspaceTheme.SIDEBAR);
+        panel.setBorder(WorkspaceTheme.sidebarPadding());
+        return panel;
+    }
+
+    private JScrollPane navigationTree(JTree tree) {
+        tree.setRowHeight(UIScale.scale(30));
+        tree.setBackground(WorkspaceTheme.SIDEBAR);
+        JScrollPane scroll = new JScrollPane(tree);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(WorkspaceTheme.SIDEBAR);
+        QuietScrollbars.install(scroll);
+        return scroll;
+    }
+
     private JPanel buildProjectPanel() {
-        JPanel projectPanel = new JPanel(new BorderLayout(0, 8));
-        projectPanel.setBackground(APP_BACKGROUND);
-        projectPanel.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 8));
-        JPanel treeCard = createCardPanel();
-        fileTree.setRowHeight(UIScale.scale(28));
+        JPanel treeCard = navigationPanel();
         JPanel treeToolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         treeToolbar.setOpaque(false);
         treeToolbar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,1,0,BORDER_COLOR),BorderFactory.createEmptyBorder(2,4,6,4)));
@@ -1250,18 +1309,14 @@ public class MainFrame extends JFrame {
         treeToolbar.add(refreshButton);JButton projectActions=new JButton("项目…");styleHeaderButton(projectActions);projectActions.addActionListener(e->{JPopupMenu menu=new JPopupMenu();JMenuItem open=new JMenuItem("打开本地项目");open.addActionListener(a->chooseProject());JMenuItem create=new JMenuItem("新建项目");create.addActionListener(a->createProject());JMenuItem knowledge=new JMenuItem("本地知识库");knowledge.addActionListener(a->LocalKnowledge.open(applicationHost));menu.add(open);menu.add(create);menu.add(knowledge);menu.show(projectActions,0,projectActions.getHeight());});treeToolbar.add(projectActions);
         // Message attachments now live in the composer, not the project tree.
 
-        JScrollPane treeScrollPane = new JScrollPane(fileTree);
-        treeScrollPane.getViewport().setBackground(PANEL_BACKGROUND);
-        treeScrollPane.setBorder(BorderFactory.createEmptyBorder());
-        fileTree.setBackground(PANEL_BACKGROUND);
+        JScrollPane treeScrollPane = navigationTree(fileTree);
         JPanel treeHeader = new JPanel(new BorderLayout());
         treeHeader.setOpaque(false);
         treeHeader.add(createSectionHeader("项目文件", "双击打开 · 勾选作为上下文"), BorderLayout.NORTH);
         treeHeader.add(treeToolbar, BorderLayout.SOUTH);
         treeCard.add(treeHeader, BorderLayout.NORTH);
         treeCard.add(treeScrollPane, BorderLayout.CENTER);
-        projectPanel.add(treeCard, BorderLayout.CENTER);
-        return projectPanel;
+        return treeCard;
     }
 
     private JButton createIconButton(String tooltip, Icon preferredIcon, Icon fallbackIcon, String fallbackText) {
@@ -1287,9 +1342,10 @@ public class MainFrame extends JFrame {
         button.setFocusPainted(false);
         button.setMargin(new Insets(6, 10, 6, 10));
         button.setForeground(TEXT_COLOR);
-        button.setBackground(PANEL_SUBTLE_BACKGROUND);
+        button.setBackground(Color.WHITE);
         button.setBorderPainted(false);
-        button.setOpaque(true);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setOpaque(false);
         button.putClientProperty("JButton.buttonType", null);
     }
 
@@ -1308,14 +1364,14 @@ public class MainFrame extends JFrame {
         button.setFont(button.getFont().deriveFont(1));
         button.setForeground(Color.WHITE);
         button.setBackground(PRIMARY_COLOR);
-        button.setOpaque(true);
-        button.putClientProperty("JButton.buttonType", null);
+        button.setOpaque(false);
+        button.putClientProperty("JButton.buttonType", "roundRect");
     }
 
     static void styleMessageActionButton(JButton button) {
         button.setPreferredSize(uiDimension(78, 36));
         button.setMinimumSize(uiDimension(78, 36));
-        button.putClientProperty("JButton.buttonType", null);
+        button.putClientProperty("JButton.buttonType", "roundRect");
     }
 
     private float uiFontSize(int baseSize) {
@@ -1374,7 +1430,6 @@ public class MainFrame extends JFrame {
         this.requirementArea.setLineWrap(true);
         this.requirementArea.setWrapStyleWord(true);
         this.requirementArea.setBackground(Color.WHITE);
-        this.requirementArea.setBorder(BorderFactory.createEmptyBorder(9, 10, 9, 10));
         this.requirementArea.putClientProperty("JTextField.placeholderText", "在此输入代码修改需求或对话内容（Enter发送，Shift+Enter换行）...");
         TextEditingActions.install(this.requirementArea);
         this.requirementArea.setTransferHandler(this.codingAttachments.handler(this.requirementArea.getTransferHandler()));
@@ -1511,17 +1566,7 @@ public class MainFrame extends JFrame {
         JPanel header = new JPanel(new BorderLayout(16, 8));
         header.setBackground(HEADER_BACKGROUND);
         header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_COLOR), BorderFactory.createEmptyBorder(10, 18, 10, 18)));
-        JPanel titlePanel = new JPanel(new BorderLayout(0, 1));
-        titlePanel.setOpaque(false);
-        JLabel title = new JLabel("东曜·灵犀");
-        title.setFont(title.getFont().deriveFont(1, this.uiFontSize(16)));
-        title.setForeground(TEXT_COLOR);
-        JLabel subtitle = new JLabel("LINGXI");
-        subtitle.setFont(subtitle.getFont().deriveFont(this.uiFontSize(10)));
-        subtitle.setForeground(new Color(148, 163, 184));
-        titlePanel.add((Component)title, "North");
-        titlePanel.add((Component)subtitle, "South");
-        header.add((Component)titlePanel, "West");
+        header.add(workspaceBrand(), BorderLayout.WEST);
         JPanel headerActions = new JPanel(new FlowLayout(0, 6, 0));
         headerActions.setOpaque(false);
         JButton codeModeButton = new JButton("智码模式");
@@ -1567,6 +1612,9 @@ public class MainFrame extends JFrame {
         });
         this.databaseArtifactButton = new JButton("保存到...");
         this.styleHeaderButton(this.databaseArtifactButton);
+        this.databaseArtifactButton.setVisible(false);
+        this.databaseArtifactButton.addPropertyChangeListener("enabled", event ->
+                databaseArtifactButton.setVisible(databaseArtifactButton.isEnabled()));
         this.databaseArtifactButton.setEnabled(false);
         this.databaseArtifactButton.setToolTipText("选择位置保存最新生成的数据库文件");
         this.databaseArtifactButton.addActionListener(new ActionListener(){
@@ -1596,9 +1644,7 @@ public class MainFrame extends JFrame {
         if (codeModeButton.getActionListeners().length == 0) {
             codeModeButton.addActionListener(e -> this.switchAssistantMode("coding"));
         }
-        modeAnchorPanel.add(this.officeModeButton());
-        modeAnchorPanel.add(codeModeButton);
-        modeAnchorPanel.add(databaseModeButton);
+        modeAnchorPanel.add(modeMenu(officeModeButton(), codeModeButton, databaseModeButton));
         modeAnchorPanel.add(this.createAccountButton());
         header.add((Component)headerActions, "Center");
         header.add((Component)modeAnchorPanel, "East");
@@ -1622,7 +1668,6 @@ public class MainFrame extends JFrame {
         this.databaseRequirementArea.setLineWrap(true);
         this.databaseRequirementArea.setWrapStyleWord(true);
         this.databaseRequirementArea.setBackground(Color.WHITE);
-        this.databaseRequirementArea.setBorder(BorderFactory.createEmptyBorder(9, 10, 9, 10));
         TextEditingActions.install(this.databaseRequirementArea);
         this.databaseRequirementArea.setTransferHandler(this.databaseAttachments.handler(this.databaseRequirementArea.getTransferHandler()));
         this.databaseRequirementArea.putClientProperty("JTextField.placeholderText", "例如：查询张三的年假；新增一条员工记录；把张三年假更新为 10 天；删除某条记录。写入前会展示 SQL 并要求确认。");
@@ -1669,14 +1714,9 @@ public class MainFrame extends JFrame {
         setDatabasePreviewVisible(false);
         JPanel databaseObjectPanel = this.buildDatabaseObjectPanel();
         JSplitPane mainSplit = new JSplitPane(1, databaseObjectPanel, rightVertical);
-        mainSplit.setDividerLocation(UIScale.scale(320));
+        mainSplit.setDividerLocation(UIScale.scale(276));
         mainSplit.setResizeWeight(0.0);
         this.styleSplitPane(mainSplit);
-        JPanel objectContent = new JPanel(new BorderLayout());
-        objectContent.setBackground(APP_BACKGROUND);
-        objectContent.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 8));
-        objectContent.add((Component)databaseObjectPanel, "Center");
-        mainSplit.setLeftComponent(objectContent);
         JPanel rightContent = new JPanel(new BorderLayout());
         rightContent.setOpaque(false);
         rightContent.setBorder(BorderFactory.createEmptyBorder(12, 4, 12, 10));
@@ -1711,7 +1751,7 @@ public class MainFrame extends JFrame {
     }
 
     private JPanel buildDatabaseObjectPanel() {
-        JPanel panel = createCardPanel();
+        JPanel panel = navigationPanel();
         panel.setMinimumSize(uiDimension(220, 0));
         JPanel toolbar = new JPanel(new BorderLayout(6, 6));
         toolbar.setOpaque(false);
@@ -1769,15 +1809,17 @@ public class MainFrame extends JFrame {
             }
         });
         panel.add(toolbar, BorderLayout.NORTH);
-        JScrollPane objectScroll = new JScrollPane(databaseObjectTree);
-        objectScroll.setBorder(BorderFactory.createEmptyBorder());
-        objectScroll.getViewport().setBackground(PANEL_BACKGROUND);
-        panel.add(objectScroll, BorderLayout.CENTER);
+        panel.add(navigationTree(databaseObjectTree), BorderLayout.CENTER);
         return panel;
     }
 
     private void refreshDatabaseObjectTree(final String filter) {
         if (databaseObjectTreeModel == null) {
+            return;
+        }
+        if (config.getDatabaseJdbcUrl().trim().isEmpty()) {
+            databaseObjectCatalog = null;
+            databaseObjectTreeModel.setRoot(new DefaultMutableTreeNode("请先在上方设置数据库连接"));
             return;
         }
         databaseObjectTreeModel.setRoot(new DefaultMutableTreeNode("正在读取数据库对象…"));
@@ -3342,6 +3384,7 @@ public class MainFrame extends JFrame {
     private void setTreeRoot(FileNode rootNode, Set<String> expandedPaths) {
         DefaultMutableTreeNode swingRoot = buildSwingNode(rootNode);
         treeModel = new DefaultTreeModel(swingRoot);
+        fileTree.putClientProperty("recentRoot", currentProject != null && projectStore.isRecentProject(currentProject));
         fileTree.setModel(treeModel);
         fileTree.setRootVisible(true);
         restoreExpandedPaths(expandedPaths);
@@ -6246,6 +6289,17 @@ public class MainFrame extends JFrame {
         officePreview.open(file);
         if(explicit||!previewDismissed){previewDismissed=false;setOfficeVisible(true);}
     }
+    private static String taskLabel(String status) {
+        switch (status) {
+            case "running": return "处理中";
+            case "completed": return "已完成";
+            case "cancelled": return "已停止";
+            case "failed": return "处理失败";
+            case "pending": return "等待处理";
+            default: return status;
+        }
+    }
+
     private void showCodeWorkspace(){if(workspaceVerticalSplitPane!=null&&!workspaceVerticalSplitPane.getTopComponent().isVisible()){workspaceVerticalSplitPane.getTopComponent().setVisible(true);workspaceVerticalSplitPane.setDividerSize(6);workspaceVerticalSplitPane.setDividerLocation(.32);workspaceVerticalSplitPane.revalidate();}}
     private JButton draftProjectButton;
 
@@ -7025,8 +7079,8 @@ public class MainFrame extends JFrame {
                     SimpleAttributeSet metadata = conversationTextStyle(new Color(92, 105, 116), tint, 12, false);
                     if (!userMessage && message.getTaskStatus() != null
                             && !"idle".equals(message.getTaskStatus())) {
-                        document.insertString(document.getLength(), "\n任务状态：" + message.getTaskStatus()
-                                + (message.getTaskAction().trim().length() == 0 ? "" : "，" + message.getTaskAction()), metadata);
+                        document.insertString(document.getLength(), "\n" + taskLabel(message.getTaskStatus())
+                                + (message.getTaskAction().trim().length() == 0 ? "" : " · " + message.getTaskAction()), metadata);
                     }
                     if (!message.getSelectedPaths().isEmpty()) {
                         appendCollapsiblePaths(document, message.getSelectedPaths(), "参考文件", tint,
@@ -7066,9 +7120,9 @@ public class MainFrame extends JFrame {
         if (!message.isThinkingRequested() && message.getThinkingContent().isEmpty()) return;
         String key = baseKey + ":thinking";
         boolean open = message.isThinkingRunning() || expandedExecutionProcesses.contains(key);
-        JButton toggle = new JButton((open ? "▼ " : "▶ ") + (message.isThinkingRunning() ? "思考中" : "思考过程")
-                + "（" + message.getThinkingContent().length() + " 字符）");
-        toggle.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, scaledRichTextSize(12)));
+        JButton toggle = new JButton((message.isThinkingRunning() ? "思考中" : "思考过程")
+                + "（" + message.getThinkingContent().length() + " 字符）", WorkspaceTheme.sectionChevron(!open));
+        toggle.setFont(WorkspaceTheme.bodyFont());
         toggle.setForeground(MUTED_TEXT_COLOR); toggle.setContentAreaFilled(false); toggle.setBorderPainted(false);
         toggle.setMargin(new Insets(0,0,0,0)); toggle.setEnabled(!message.isThinkingRunning());
         toggle.addActionListener(e -> {
@@ -7094,7 +7148,7 @@ public class MainFrame extends JFrame {
         for(String path:paths){
             final File target;try{target=com.company.aicoding.office.OfficeTools.resolve(ownerRoot,path);}catch(Exception invalid){continue;}
             RecentDocuments.remember(target);
-            JButton link=new JButton("文件："+target.getName());link.setToolTipText(target.getAbsolutePath());link.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,scaledRichTextSize(12)));link.setForeground(new Color(37,99,185));link.setBackground(new Color(232, 238, 248));link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            JButton link=new JButton("文件："+target.getName());link.setToolTipText(target.getAbsolutePath());link.setFont(WorkspaceTheme.bodyFont());link.setForeground(new Color(37,99,185));link.setBackground(new Color(232, 238, 248));link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             link.addActionListener(e->{try{if(!target.isFile())throw new IOException("文件不存在或已移动："+target);Desktop.getDesktop().open(target);}catch(Exception ex){showError("打开文件失败",ex);}});
             JPopupMenu menu=new JPopupMenu();JMenuItem folder=new JMenuItem("打开所在位置");folder.addActionListener(e->{try{if(System.getProperty("os.name").toLowerCase().contains("win"))new ProcessBuilder("explorer.exe","/select,",target.getAbsolutePath()).start();else Desktop.getDesktop().open(target.getParentFile());}catch(Exception ex){showError("打开所在位置失败",ex);}});menu.add(folder);
             JMenu with=new JMenu("打开方式");JMenuItem preview=new JMenuItem("东曜·灵犀内置预览");preview.addActionListener(e->openOfficePreview(target,true));preview.setEnabled(OfficePreviewPanel.supports(target));with.add(preview);for(final ExternalEditor editor:discoverExternalEditors()){JMenuItem item=new JMenuItem(editor.name);item.addActionListener(e->openWithExecutable(target,editor.executable,editor.name));with.add(item);}JMenuItem system=new JMenuItem("更多软件…");system.addActionListener(e->showSystemOpenWithPicker(target));with.add(system);menu.add(with);link.setComponentPopupMenu(menu);
@@ -7118,8 +7172,8 @@ public class MainFrame extends JFrame {
             if(label.contains("未应用"))document.insertString(document.getLength(),"\n代码修改尚未应用，请在上方点击“应用当前”或“应用全部”后查看文件。\n",conversationTextStyle(MUTED_TEXT_COLOR,tint,12,false));
         }
         boolean expanded = expandedExecutionProcesses.contains(key);
-        JButton button = new JButton((expanded ? "▼ " : "▶ ") + label + "（" + paths.size() + " 个）");
-        button.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, scaledRichTextSize(12)));
+        JButton button = new JButton(label + "（" + paths.size() + " 个）", WorkspaceTheme.sectionChevron(!expanded));
+        button.setFont(WorkspaceTheme.bodyFont());
         button.setForeground(MUTED_TEXT_COLOR);
         button.setContentAreaFilled(false);
         button.setBorderPainted(false);
@@ -7156,8 +7210,8 @@ public class MainFrame extends JFrame {
             return;
         }
         boolean expanded = expandedExecutionProcesses.contains(processKey);
-        JButton toggle = new JButton(expanded ? "▼ 执行过程" : "▶ 执行过程");
-        toggle.setFont(new Font(Font.SANS_SERIF, Font.BOLD, scaledRichTextSize(12)));
+        JButton toggle = new JButton("执行过程", WorkspaceTheme.sectionChevron(!expanded));
+        toggle.setFont(WorkspaceTheme.bodyFont().deriveFont(Font.BOLD));
         toggle.setForeground(MUTED_TEXT_COLOR);
         toggle.setBorderPainted(false);
         toggle.setContentAreaFilled(false);
@@ -7277,8 +7331,8 @@ public class MainFrame extends JFrame {
         try {
             document.remove(0, document.getLength());SimpleAttributeSet initialParagraph=new SimpleAttributeSet();StyleConstants.setAlignment(initialParagraph,StyleConstants.ALIGN_LEFT);StyleConstants.setLeftIndent(initialParagraph,0);StyleConstants.setRightIndent(initialParagraph,0);initialParagraph.addAttribute("userBubble",Boolean.FALSE);document.setParagraphAttributes(0,0,initialParagraph,true);
             SimpleAttributeSet normal = new SimpleAttributeSet();
-            StyleConstants.setFontFamily(normal, Font.SANS_SERIF);
-            StyleConstants.setFontSize(normal, scaledRichTextSize(13));
+            StyleConstants.setFontFamily(normal, WorkspaceTheme.bodyFont().getFamily());
+            StyleConstants.setFontSize(normal, WorkspaceTheme.bodyFont().getSize());
             SimpleAttributeSet bold = new SimpleAttributeSet(normal);
             StyleConstants.setBold(bold, true);
             SimpleAttributeSet heading = new SimpleAttributeSet(bold);

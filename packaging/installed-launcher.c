@@ -15,5 +15,5 @@ void WINAPI wWinMainCRTStartup(void){
  SetEnvironmentVariableW(L"CODEWISE_LAUNCHER_PATH",launcher);SetEnvironmentVariableW(L"CODEWISE_PLUGIN_HOME",app);SetEnvironmentVariableW(L"CODEWISE_INSTALL_ROOT",root);SetEnvironmentVariableW(L"CODEWISE_UPDATE_MODE",L"installed");
  lstrcpyW(command,L"\"");append(command,java);append(command,L"\" -jar \"");append(command,app);append(command,L"\\ai-coding-client.jar\"");si.cb=sizeof(si);
  if(!CreateProcessW(java,command,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,app,&si,&pi))goto fail;CloseHandle(pi.hThread);CloseHandle(pi.hProcess);ExitProcess(0);
- fail:MessageBoxW(NULL,L"程序文件缺失或安装不完整，请重新运行安装包。",L"东安智码",MB_OK|MB_ICONERROR);ExitProcess(1);
+ fail:MessageBoxW(NULL,L"程序文件缺失或安装不完整，请重新运行安装包。",L"东曜·灵犀",MB_OK|MB_ICONERROR);ExitProcess(1);
 }
